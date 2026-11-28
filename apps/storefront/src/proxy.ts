@@ -13,6 +13,7 @@ import { getBaseUrl, medusaFetch } from "@/lib/api/base"
 import { isBuyerPublicProductStatus } from "@/lib/buyer-publication"
 import { stripLegacyQueryTokenFromOrderTrackSearch } from "@/lib/order-track-token-handoff"
 import { isProductionQaPathBlocked } from "@/lib/production-qa-exposure"
+import { isMissingCategoryRoute } from "@/lib/category-page-definitions"
 
 /**
  * Buyer security headers + CSP with per-request nonce.
@@ -145,6 +146,14 @@ export async function proxy(request: NextRequest) {
   const legacyDest = legacyBuyerRedirectDestination(request.nextUrl.pathname)
   if (legacyDest) return redirectTo(request, legacyDest, nonce, csp)
 
+  if (isMissingCategoryRoute(request.nextUrl.pathname)) {
+    const missing = new NextResponse("Not Found", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    })
+    return applySecurityHeaders(request, missing, nonce, csp)
+  }
+
   const productHandle = request.nextUrl.pathname.match(/^\/product\/([^/]+)$/)
   if (productHandle) {
     let key: string | null = null
@@ -205,6 +214,8 @@ export const config = {
      * Product routes stay included even when the id looks like a file name,
      * so the root layout can still reject an unpublished product with HTTP 404.
      */
+    "/catalog/:categorySlug",
+    "/kids/catalog/:categorySlug",
     "/product/:path*",
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
