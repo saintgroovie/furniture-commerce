@@ -9722,7 +9722,8 @@
           "mode": "100644"
         }
       },
-      "test_context_note": "Reuse exact accepted canonical non-runtime dependency only for qualification, existing owned cleanup; not installed in image."
+      "test_context_note": "Reuse exact accepted canonical non-runtime dependency only for qualification, existing owned cleanup; not installed in image.",
+      "production_base_sha": "8b9e7810acfaf6fe11d2f80f0619c4309e764f8e"
     }
   },
   "retained_backend_components": {

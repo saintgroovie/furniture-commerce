@@ -251,7 +251,7 @@ function sourcePaths(c){
   }else if(c.kind==='seo-category5-http404-9b86-exact3-v1'){
     if(names.length!==3||hash(JSON.stringify(c.paths))!=='3cb8474c3cb42edfeac50d558bed7348669e351c5f25c1a2978bf8e4ab6b6fe6')fail('closed CATEGORY5 HTTP404 exact3 path/blob/mode map');
     // This is the genuine accepted source parent, not a claim that it was published.
-    if(c.base_sha!=='9b86b17af26dcefeba9193d47d1cc834d8b74397'||c.base_tree!=='6e2989372841018a798b6137d7f49c46f4a4bab3'||c.production_storefront_digest!=='sha256:bf915038c37d38307c130e331aaf4d2c148fe00b415096a934f8b1f97677fa9b')fail('CATEGORY5 HTTP404 sealed source parent and published image');
+    if(c.base_sha!=='9b86b17af26dcefeba9193d47d1cc834d8b74397'||c.base_tree!=='6e2989372841018a798b6137d7f49c46f4a4bab3'||c.production_base_sha!=='8b9e7810acfaf6fe11d2f80f0619c4309e764f8e'||c.production_storefront_digest!=='sha256:bf915038c37d38307c130e331aaf4d2c148fe00b415096a934f8b1f97677fa9b')fail('CATEGORY5 HTTP404 sealed source parent and published image');
     if(c.source_tree!=='bb998fe144931be416ac87e3c1f79b46d49b8189'||c.release_ref!=='release/seo-category5-http404-9b86-20261128')fail('CATEGORY5 HTTP404 exact reviewed tree/release');
     if(c.backend_revision!=='b121f193064aea1733a132bca431f082e6ae8072'||c.backend_tree!=='ecd092a0f057865c361ae07f0c4efcee07210f41'||c.backend_digest!=='sha256:98c0bf52c856b6a047957cc135ce8bdf5266ca5cb7859836a5b9c6ee69a0712f')fail('CATEGORY5 HTTP404 retained backend');
     if(hash(JSON.stringify({protected_before:c.protected_before,protected:c.protected,context_hashes:c.context_hashes,test_context:c.test_context,retained_backend_proof:c.retained_backend_proof,workflow:c.workflow,workflow_sha256:c.workflow_sha256}))!=='79cb9d278e48aecc75629dbe40915a7da3eec9b9f71d3918232b21e69a0f8ff0')fail('CATEGORY5 HTTP404 sealed protected/context/workflow pins');
@@ -291,13 +291,14 @@ function sourcePaths(c){
   return c.paths;
 }
 function workflowEnvironment(id,c){
-  const values={POLICY_ID:id,RELEASE_REF:c.release_ref,BASE_SHA:c.base_sha,BE_REVISION:c.backend_revision,BE_DIGEST:c.backend_digest,SF_BASE_DIGEST:c.production_storefront_digest,TEST_OVERLAY_MODE:Object.keys(c.test_overlays).length?'sealed':'none',TEST_CONTEXT_MODE:testContextMap(c)?'sealed':'none'};
+  const values={POLICY_ID:id,RELEASE_REF:c.release_ref,BASE_SHA:c.kind==='seo-category5-http404-9b86-exact3-v1'?c.production_base_sha:c.base_sha,BE_REVISION:c.backend_revision,BE_DIGEST:c.backend_digest,SF_BASE_DIGEST:c.production_storefront_digest,TEST_OVERLAY_MODE:Object.keys(c.test_overlays).length?'sealed':'none',TEST_CONTEXT_MODE:testContextMap(c)?'sealed':'none'};
   if(!/^[a-z0-9-]+$/.test(id)||!/^release\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(c.release_ref)||c.release_ref.includes('..')||![c.source_sha,c.source_tree,c.base_sha,c.base_tree,c.backend_revision,c.backend_tree].every(x=>/^[0-9a-f]{40}$/.test(x))||![c.backend_digest,c.production_storefront_digest].every(x=>/^sha256:[0-9a-f]{64}$/.test(x)))fail('unsafe registered workflow identity');
   sourcePaths(c);
   return Object.entries(values).map(([k,v])=>`${k}=${v}\n`).join('');
 }
 function requireInput(c,i){
-  for(const [field,key] of [['sourceSha','source_sha'],['productionBaseSha','base_sha'],['releaseRef','release_ref'],['backendRevision','backend_revision'],['backendDigest','backend_digest'],['productionStorefrontDigest','production_storefront_digest']])if(i[field]!==c[key])fail('contract mismatch: '+field);
+  if(c.kind==='seo-category5-http404-9b86-exact3-v1'&&c.production_base_sha!=='8b9e7810acfaf6fe11d2f80f0619c4309e764f8e')fail('CATEGORY5 HTTP404 exact production base');
+  for(const [field,key] of [['sourceSha','source_sha'],['productionBaseSha',c.kind==='seo-category5-http404-9b86-exact3-v1'?'production_base_sha':'base_sha'],['releaseRef','release_ref'],['backendRevision','backend_revision'],['backendDigest','backend_digest'],['productionStorefrontDigest','production_storefront_digest']])if(i[field]!==c[key])fail('contract mismatch: '+field);
   if(!/^[0-9a-f]{40}$/.test(i.trustedPolicySha||''))fail('trusted policy SHA');
 }
 function sourceFacts(c,repo,post,job,checkExtra=null,contextOpts=undefined){
