@@ -111,6 +111,8 @@ export function roleCapabilities(role: StaffRole) {
 }
 export function routeAllowed(role: StaffRole, method: string, path: string) {
   if (role === "god") return true;
+  if (path === "/admin/woodright/desk/staff-directory")
+    return role === "director" && method === "GET";
   if (path === "/admin/users/me" && method === "GET") return true;
   if (path === "/admin/woodright/desk/access") return method === "GET";
   if (path === "/admin/woodright/desk/order-catalog")

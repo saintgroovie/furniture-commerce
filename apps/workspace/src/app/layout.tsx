@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import "../premium/styles.css";
 import "../premium/responsive.css";
 import "../premium/live.css";
+import "../premium/staff-directory.css";
 export const metadata: Metadata = {
   title: "Woodright OS",
   description: "Рабочее пространство Woodright",
