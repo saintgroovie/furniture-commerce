@@ -24,9 +24,6 @@ const addressGroups = [
 export function ContactsPageLayout() {
   return (
     <div className="contacts-page contacts-page--panorama">
-      <div className="contacts-showroom-hero">
-        <ContactsShowroomCarousel />
-      </div>
       <div className="contacts-page-content">
         <header className="contacts-page-masthead">
           <h1 className="contacts-page-title">{contactsCopy.h1}</h1>
@@ -113,6 +110,10 @@ export function ContactsPageLayout() {
             </div>
           </section>
         </div>
+      </div>
+
+      <div className="contacts-showroom-hero">
+        <ContactsShowroomCarousel />
       </div>
 
       <section className="contacts-page-cta" aria-labelledby="contacts-cta-heading">

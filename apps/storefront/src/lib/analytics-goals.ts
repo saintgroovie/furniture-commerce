@@ -1,5 +1,6 @@
 "use client"
 
+import { showroomContacts } from "./showroom-contacts"
 import { CART_UPDATED_EVENT, type CartUpdatedDetail } from "./cart/cart-events"
 
 export const LEAD_SUBMITTED_EVENT = "wr:lead-submitted"
@@ -54,9 +55,29 @@ export function bindMetrikaGoals(target: GoalTarget, counterId: string): () => v
     reach("lead_submitted", { source: detail.source })
   }
 
+  // Keep the existing contact goals as the only click counters.
+  // Tag visits with fixed public channel names; never transmit the href.
+  const channels = new Map<string, string>([
+    [`tel:${showroomContacts.freeCall.tel}`, "free_phone"],
+    [`tel:${showroomContacts.writeOrCall.tel}`, "showroom_phone"],
+  ])
+  for (const link of showroomContacts.messengers) channels.set(link.href, link.id)
+  function onContact(event: Event) {
+    if (!(event.target instanceof Element)) return
+    const href = event.target.closest("a[href]")?.getAttribute("href")
+    const channel = href && channels.get(href)
+    if (!channel) return
+    try {
+      target.ym?.(id, "params", { woodright_contact: { [channel]: "click" } })
+    } catch {
+      // Navigation must remain available when analytics is blocked.
+    }
+  }
+  target.addEventListener("click", onContact, { capture: true })
   target.addEventListener(CART_UPDATED_EVENT, onCart)
   target.addEventListener(LEAD_SUBMITTED_EVENT, onLead)
   return () => {
+    target.removeEventListener("click", onContact, { capture: true })
     target.removeEventListener(CART_UPDATED_EVENT, onCart)
     target.removeEventListener(LEAD_SUBMITTED_EVENT, onLead)
   }

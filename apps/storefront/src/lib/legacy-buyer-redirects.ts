@@ -18,6 +18,8 @@ const COLLECTION_HUBS: Record<string, string> = {
  * not in the current catalog and stay unmapped.
  */
 const PRODUCT_REDIRECTS: Record<string, string> = {
+  "/kollekcii/princess-rose/shkaf-knizhnyy-ruchki-swarovski-princess-rose": "/product/pr-61-1",
+  "/product/ol-65-2": "/product/ol-65?variant=variant_01KY5SEYMYFBSA6FTYH9J8B3ZR",
   "/kollekcii/kompleksy/dvuhyarusnaya-krovat-so-stolom-i-dvumya-spalnymi-mestami-oxford": "/product/prod_01KQCSHV3ZJ5SB2ZYV4P6SJ2QR",
   "/kollekcii/oliver/banketka-bolshaya-oliver": "/product/prod_01KNTBXADSBJMRQ63HAENWJ880",
   "/kollekcii/oliver/banketka-oliver": "/product/prod_01KNTBXADSNY1JKR33SC2FRJX5",
