@@ -113,7 +113,7 @@ jobs:
           assert os.environ['REPOSITORY_PRIVATE']=='true', 'compiler archive requires private artifact access'
           root=pathlib.Path(os.environ['DEPS_ROOT']); root.mkdir(mode=0o700)
           context=root/'context'; context.mkdir(mode=0o700)
-          expected={'package.json':'af406ed10d6538c6e0a01d51cea743463781ea3ff757944160e507a77699d162','package-lock.json':'2454941cea800fd97e82cba41a7ac8051a409e8816e647c06d9e9ba4d7b35a1c','Dockerfile':'a5664dcd9ce7b5644368f61f7b5d46630e0d1916587a9e3f4b51a842b9b5f6b1'}
+          expected={'package.json':'af406ed10d6538c6e0a01d51cea743463781ea3ff757944160e507a77699d162','package-lock.json':'2454941cea800fd97e82cba41a7ac8051a409e8816e647c06d9e9ba4d7b35a1c','Dockerfile':'1274146ff61b0a5ec5d7261da0358e6dcdb7534f4f5da1683db61a62099e52e5'}
           rows={}
           for name,sha in expected.items():
               src=pathlib.Path('apps/workspace')/name
@@ -243,7 +243,7 @@ jobs:
               --label "org.opencontainers.image.revision=$SOURCE" \
               --label "woodright.workflow.run_id=$RUN_ID" \
               --label "woodright.workflow.run_attempt=$ATTEMPT" \
-              --label woodright.compiler.recipe_sha256=a5664dcd9ce7b5644368f61f7b5d46630e0d1916587a9e3f4b51a842b9b5f6b1 \
+              --label woodright.compiler.recipe_sha256=1274146ff61b0a5ec5d7261da0358e6dcdb7534f4f5da1683db61a62099e52e5 \
               "$DEPS_ROOT/context" > "$DEPS_ROOT/compiler-deps.oci.tar"
           python3 - <<'PYCODE'
           import json,os,pathlib,re
@@ -370,7 +370,7 @@ jobs:
           writer=json.loads((root/'writer-limit.json').read_text())
           assert writer['schema']=='workspace-oci-writer-limit-v1' and writer['archive_cap_bytes']==2147483648 and writer['cap_failure_check_passed'] is True
           assert writer['observed_platform']=='linux' and writer['failure_exit']==73 and writer['failure_file_bytes']==writer['failure_test_cap_bytes']==65536
-          expected={'package.json':'af406ed10d6538c6e0a01d51cea743463781ea3ff757944160e507a77699d162','package-lock.json':'2454941cea800fd97e82cba41a7ac8051a409e8816e647c06d9e9ba4d7b35a1c','Dockerfile':'a5664dcd9ce7b5644368f61f7b5d46630e0d1916587a9e3f4b51a842b9b5f6b1'}
+          expected={'package.json':'af406ed10d6538c6e0a01d51cea743463781ea3ff757944160e507a77699d162','package-lock.json':'2454941cea800fd97e82cba41a7ac8051a409e8816e647c06d9e9ba4d7b35a1c','Dockerfile':'1274146ff61b0a5ec5d7261da0358e6dcdb7534f4f5da1683db61a62099e52e5'}
           assert set(x.name for x in (root/'context').iterdir())==set(expected)
           for name,sha in expected.items():
               for folder in [root/'context',pathlib.Path('apps/workspace')]:
@@ -428,7 +428,7 @@ jobs:
                   proofs.append({'type':kind,'digest':desc['digest'],'bytes':desc['size']})
               for p in [('next','16.2.12'),('react','19.2.8'),('react-dom','19.2.8'),('typescript','5.9.3'),('@next/swc-linux-x64-gnu','16.2.12')]: assert p in packages
               assert any(m.get('digest',{}).get('sha256')=='4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da' for m in materials)
-              result={'schema':'woodright-workspace-compiler-deps-v1','component':'workspace-compiler-deps','source_sha':os.environ['SOURCE'],'qualification_sha':os.environ['QUALIFIED'],'workflow_sha':os.environ['WORKFLOW_SHA'],'workflow_run_id':os.environ['RUN_ID'],'workflow_run_attempt':os.environ['ATTEMPT'],'target':'deps','platform':'linux/amd64','inputs':expected,'base':'docker.io/library/node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da','node_version_recipe_asserted':'22.23.4','npm_version_recipe_asserted':'10.9.4','archive_bytes':archive.stat().st_size,'archive_sha256':archive_sha,'OCI_index':descriptor['digest'],'OCI_platform':platform['digest'],'OCI_config':manifest['config']['digest'],'proofs':proofs,'cleanup':cleanup,'writer_limit':writer,'release_authorized':False,'deploy_eligible':False,'current_workspace_compiled':False}
+              result={'schema':'woodright-workspace-compiler-deps-v1','component':'workspace-compiler-deps','source_sha':os.environ['SOURCE'],'qualification_sha':os.environ['QUALIFIED'],'workflow_sha':os.environ['WORKFLOW_SHA'],'workflow_run_id':os.environ['RUN_ID'],'workflow_run_attempt':os.environ['ATTEMPT'],'target':'deps','platform':'linux/amd64','inputs':expected,'base':'docker.io/library/node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da','node_version_recipe_asserted':'22.23.4','npm_version_recipe_asserted':'10.9.9','archive_bytes':archive.stat().st_size,'archive_sha256':archive_sha,'OCI_index':descriptor['digest'],'OCI_platform':platform['digest'],'OCI_config':manifest['config']['digest'],'proofs':proofs,'cleanup':cleanup,'writer_limit':writer,'release_authorized':False,'deploy_eligible':False,'current_workspace_compiled':False}
               (root/'compiler-deps-manifest.json').write_text(json.dumps(result,indent=2)+'\n')
           PYCODE
       - name: Preserve compiler dependencies separately from runtime releases
