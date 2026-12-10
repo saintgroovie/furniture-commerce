@@ -14,6 +14,7 @@ import { useDeskCommand, DeskTools } from "./DeskTools.jsx";
 import { History } from "./History.jsx";
 import { liveFetch } from "./storage.js";
 import { ROLE_LABELS } from "./RoleHome.jsx";
+import { StaffDirectory } from "./StaffDirectory.jsx";
 
 export function StaffOptions({
   data,
@@ -569,12 +570,27 @@ function localDateTime(value) {
     .toISOString()
     .slice(0, 16);
 }
-function StaffAccessForm({ staff, currentId, refresh, onSaved }) {
-  const [role, setRole] = useState(staff.access?.role || "seller"),
-    [enabled, setEnabled] = useState(staff.access?.enabled !== false),
+function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
+  const [role, setRole] = useState(staff.access?.role || ""),
+    [enabled, setEnabled] = useState(staff.access?.enabled === true),
     [until, setUntil] = useState(localDateTime(staff.access?.expiresAt)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  useEffect(() => {
+    onDirty?.(
+      role !== (staff.access?.role || "") ||
+        enabled !== (staff.access?.enabled === true) ||
+        until !== localDateTime(staff.access?.expiresAt),
+    );
+  }, [
+    role,
+    enabled,
+    until,
+    staff.access?.role,
+    staff.access?.enabled,
+    staff.access?.expiresAt,
+    onDirty,
+  ]);
   return (
     <form
       className="form-stack"
@@ -607,10 +623,12 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved }) {
     >
       <Field label={`Роль: ${staff.name}`}>
         <select
+          required
           value={role}
           disabled={busy || staff.id === currentId}
           onChange={(e) => setRole(e.target.value)}
         >
+          <option value="">Выберите набор прав</option>
           {Object.entries(ROLE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -637,14 +655,14 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved }) {
       </label>
       <FormError>{error}</FormError>
       {staff.id !== currentId && (
-        <Button type="submit" variant="secondary" disabled={busy}>
+        <Button type="submit" variant="secondary" disabled={busy || !role}>
           {busy ? "Сохраняем…" : "Сохранить доступ"}
         </Button>
       )}
     </form>
   );
 }
-export function Team({ data, refresh, notify }) {
+function TeamInvitations({ data, refresh, notify }) {
   const [email, setEmail] = useState(""),
     [role, setRole] = useState("seller"),
     [temporary, setTemporary] = useState(false),
@@ -652,10 +670,7 @@ export function Team({ data, refresh, notify }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [pending, setPending] = useState([]),
-    [revision, setRevision] = useState(0),
-    [editing, setEditing] = useState(null),
-    [query, setQuery] = useState(""),
-    [status, setStatus] = useState("active");
+    [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!data.access?.manageStaff) return;
     const controller = new AbortController();
@@ -685,77 +700,6 @@ export function Team({ data, refresh, notify }) {
   }
   return (
     <div className="standard-page">
-      <PageHeading
-        title="Сотрудники"
-        description="Действующие учётные записи Medusa. Каждый сотрудник входит со своим паролем."
-      />
-      <Section title="Команда">
-        <div className="filter-row">
-          <Field label="Поиск сотрудника">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Имя или email"
-            />
-          </Field>
-          <Field label="Доступ сотрудников">
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="active">Открыт</option>
-              <option value="closed">Закрыт</option>
-              <option value="all">Все</option>
-            </select>
-          </Field>
-        </div>
-        <ul className="desk-items">
-          {data.staff
-            .filter(
-              (s) =>
-                (status === "all" ||
-                  (status === "closed"
-                    ? s.access?.enabled === false || accessExpired(s)
-                    : s.access?.enabled !== false && !accessExpired(s))) &&
-                `${s.name} ${s.email}`
-                  .toLowerCase()
-                  .includes(query.toLowerCase()),
-            )
-            .map((s) => (
-              <li key={s.id}>
-                <div>
-                  <strong>{s.name}</strong>
-                  <small>{s.email}</small>
-                  <small>
-                    {ROLE_LABELS[s.access?.role] || "Роль не назначена"} ·{" "}
-                    {s.access?.enabled === false || accessExpired(s)
-                      ? "Доступ закрыт"
-                      : "Доступ открыт"}
-                  </small>
-                </div>
-                {s.id === data.session.id && <Badge>Ваш профиль</Badge>}
-                {data.access?.manageStaff && (
-                  <Button variant="secondary" onClick={() => setEditing(s.id)}>
-                    Доступ
-                  </Button>
-                )}
-              </li>
-            ))}
-        </ul>
-      </Section>
-      {editing && data.staff.some((s) => s.id === editing) && (
-        <Drawer title="Доступ сотрудника" onClose={() => setEditing(null)}>
-          <p>{data.staff.find((s) => s.id === editing).name}</p>
-          <StaffAccessForm
-            key={`${editing}:${data.staff.find((s) => s.id === editing).access?.version}`}
-            staff={data.staff.find((s) => s.id === editing)}
-            currentId={data.session.id}
-            refresh={refresh}
-            onSaved={() => {
-              setEditing(null);
-              notify("Доступ сотрудника обновлён");
-            }}
-          />
-        </Drawer>
-      )}
       {pending.length > 0 && (
         <Section title="Ожидают присоединения">
           <ul className="desk-items">
@@ -877,5 +821,24 @@ export function Team({ data, refresh, notify }) {
         </Section>
       )}
     </div>
+  );
+}
+
+export function Team({ data, refresh, notify }) {
+  return (
+    <StaffDirectory
+      data={data}
+      refresh={refresh}
+      notify={notify}
+      accessForm={(props) => (
+        <StaffAccessForm
+          key={`${props.staff.id}:${props.staff.access?.version}`}
+          {...props}
+          currentId={data.session.id}
+        />
+      )}
+    >
+      <TeamInvitations data={data} refresh={refresh} notify={notify} />
+    </StaffDirectory>
   );
 }
