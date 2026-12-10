@@ -1166,3 +1166,25 @@
     font-size: 16pt;
   }
 }
+
+.nav-item > .nav-triage {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: #e5ebf5;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.nav-triage b { color: #efd19a; }
+.triage-key {
+  display: block;
+  padding: 1px 14px 8px;
+  text-align: center;
+  font-size: 10px;
+  color: #c4cedd;
+}
+@media (min-width: 681px) and (max-width: 1050px) {
+  .triage-key { display: none; }
+  .nav-item:has(.nav-triage) { flex-direction: column; gap: 2px; padding: 6px 0; }
+  .nav-item > .nav-triage { display: block; margin: 0; font-size: 10px; }
+}

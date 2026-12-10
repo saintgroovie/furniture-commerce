@@ -21,6 +21,21 @@ export const date = (value, long = false) =>
         new Date(value.length === 10 ? `${value}T12:00:00+03:00` : value),
       )
     : "Не указана";
+const moscowClock = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+export function requestTime(value) {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value))
+    return "";
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? moscowClock.format(time) + " МСК" : "";
+}
+export function receivedLabel(request) {
+  const time = requestTime(request.createdAt);
+  return time ? "Поступило " + time : "Время поступления не указано";
+}
 export const timestamp = () => new Date().toISOString();
 export function toMinor(value) {
   const str = String(value).trim().replace(/\s/g, "").replace(",", ".");
@@ -196,11 +211,11 @@ export function withObjectEvent(data, objectId, item) {
 }
 export function todayGroups(data) {
   if (data.mode === "live") {
-    const requests = data.requests.filter((r) => r.status !== "completed");
+    const requests = data.requests.filter((r) => !["completed","closed","archived","canceled","cancelled","draft"].includes(r.status));
     const row = (r) => ({
       id: r.id,
       title: r.title,
-      sub: `${r.statusLabel} · Обращение ${r.id}`,
+      sub: `${receivedLabel(r)} · ${r.statusLabel} · Обращение ${r.id}`,
       kind: "request",
       due: "",
     });
@@ -208,13 +223,18 @@ export function todayGroups(data) {
       {
         title: "Новые обращения",
         tone: "attention",
-        items: requests.filter((r) => r.status === "new").map(row),
+        items: requests.filter((r) => triage("requests", r) === "new").map(row),
+      },
+      {
+        title: "Назначение заявок не загружено",
+        tone: "waiting",
+        items: requests.filter((r) => triage("requests", r) === "unknown").map(row),
       },
       {
         title: "Обращения в работе",
         tone: "positive",
         items: requests
-          .filter((r) => !["new", "quote_sent"].includes(r.status))
+          .filter((r) => !["new","unknown"].includes(triage("requests", r)) && r.status !== "quote_sent")
           .map(row),
       },
       {
@@ -227,18 +247,16 @@ export function todayGroups(data) {
         tone: "attention",
         items: data.orders
           .filter((o) =>
-            [
-              "new",
-              "needs_confirmation",
+            Boolean(triage("orders", o)) || (!o.draft && !["completed","closed","archived","canceled","cancelled","draft"].includes(o.status) && [
               "specification_in_progress",
               "quality_control",
               "ready_for_delivery",
-            ].includes(o.stageCode),
+            ].includes(o.stageCode)),
           )
           .map((o) => ({
             id: o.id,
             title: `Заказ ${o.displayId}`,
-            sub: o.stage,
+            sub: triage("orders", o) === "unknown" ? "Назначение не загружено" : o.stage,
             kind: "order",
             due: "",
           })),
@@ -344,4 +362,47 @@ export function queueAssignee(kind, item, person) {
     return item?.assignee || "Не назначен";
   }
   return person?.assignee || "Не назначен";
+}
+
+// Assignment takes a new item out of "new". A status/stage change closes triage.
+export function triage(kind, row) {
+  if (row.archived || row.draft || ["completed", "closed", "archived", "canceled", "cancelled", "draft"].includes(row.status)) return null;
+  if (kind === "requests") {
+    if (row.status !== "new") return null;
+    if (row.assignmentKnown === false) return "unknown";
+    return row.assigneeId ? "pending" : "new";
+  }
+  if (kind !== "orders" || !["pending", "requires_action", "new"].includes(row.status)) return null;
+  if (row.stageCode && !["new","needs_confirmation"].includes(row.stageCode)) return null;
+  if (row.assignmentKnown === false) return "unknown";
+  if (row.stageCode === "needs_confirmation") return "pending";
+
+  return row.assigneeId || row.status === "requires_action" ? "pending" : "new";
+}
+
+export function matchesTriage(kind, row, filter) {
+  const state = triage(kind, row);
+  if (filter === "fresh") return state === "new";
+  return filter === "pendingTriage" && (state === "new" || state === "pending");
+}
+
+export function triageCounts(data, kind) {
+  if (!["requests", "orders"].includes(kind) || !data.access?.pages?.includes(kind)) return null;
+  const rows = data[kind];
+  const required = [kind, "records", ...(kind === "orders" ? ["processes"] : [])];
+  const incomplete = required.some((key) => {
+    const s = data.sourceStates?.[key];
+    return !s?.ok || s.restricted || s.truncated || !Number.isInteger(s.total) ||
+      s.total !== s.count || (key === kind && s.total !== rows?.length);
+  });
+  if (incomplete || !Array.isArray(rows) || new Set(rows.map(r => r.id)).size !== rows.length ||
+      rows.some(r => !r.id || !r.status || !r.assignmentKnown)) return { unknown: true };
+  let fresh = 0, pending = 0;
+  for (const row of rows) {
+    const state = triage(kind, row);
+    if (state === "unknown") return { unknown: true };
+    if (state === "new") fresh++;
+    if (state) pending++;
+  }
+  return { fresh, pending };
 }

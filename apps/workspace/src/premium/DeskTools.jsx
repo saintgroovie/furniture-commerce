@@ -163,7 +163,7 @@ function Reminders({ type, id, data, refresh, notify }) {
               placeholder="Например, согласовать размеры"
             />
           </Field>
-          <Field label="Когда" hint="Дата по московскому времени">
+          <Field label="Дата напоминания" hint="По московскому времени">
             <input
               type="date"
               required

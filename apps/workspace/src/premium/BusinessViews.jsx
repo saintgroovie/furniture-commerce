@@ -1,3 +1,5 @@
+import { OrderPhone } from "./OrderPhone.jsx";
+import { receivedLabel, requestTime, matchesTriage } from "./model.mjs";
 import React, { useState } from "react";
 import { orderBoardStages } from "./order-input.mjs";
 import {
@@ -328,8 +330,12 @@ export function TodayView({ data, go, openPanel, mutate, notify, ...rest }) {
             )}
           </div>
           <Section title="Обновление данных">
+            {["request", "order"].includes(row?.kind) && <p>{receivedLabel(item)}</p>}
             <p className="muted small">
-              {item.updatedAt
+              {["request", "order"].includes(row?.kind)
+                ? requestTime(item.updatedAt) && Date.parse(item.updatedAt) > Date.parse(item.createdAt)
+                  ? `Изменено ${requestTime(item.updatedAt)}` : null
+                : item.updatedAt
                 ? `Изменено ${date(item.updatedAt, true)}`
                 : "История изменений ещё не подключена"}
             </p>
@@ -347,14 +353,15 @@ export function ObjectList({ kind, data, go, openPanel }) {
   const source = data[kind] || [];
   const configs = {
     requests: {
-      title: "Обращения",
+      title: "Заявки",
       description:
         "Рабочие запросы клиентов: контекст, следующий шаг и история.",
       create: "Новое обращение",
       kind: "request",
       tabs: [
         ["all", "Все"],
-        ["new", "Новые"],
+        ["fresh", "Новые"],
+        ["pendingTriage", "Необработанные"],
         ["working", "В работе"],
         ["waiting", "Ждём клиента"],
         ["overdue", "Просроченные"],
@@ -389,7 +396,9 @@ export function ObjectList({ kind, data, go, openPanel }) {
       kind: "order",
       tabs: [
         ["all", "Все"],
-        ["Подтверждение", "Подтверждение"],
+        ["fresh", "Новые"],
+        ["pendingTriage", "Необработанные"],
+        ["Требует подтверждения", "Подтверждение"],
         ["Изготовление", "В изготовлении"],
         ["Готов к передаче", "Готовы к передаче"],
       ],
@@ -425,6 +434,12 @@ export function ObjectList({ kind, data, go, openPanel }) {
       text = `${r.id} ${r.title || r.name} ${r.sku || ""} ${person?.name || ""}`;
     const matches =
       filter === "all" ||
+      matchesTriage(kind, r, filter) ||
+      (kind === "requests" && (
+        (filter === "working" && ["contacted", "paid", "in_production"].includes(r.status)) ||
+        (filter === "waiting" && r.status === "quote_sent") ||
+        (filter === "done" && r.status === "completed")
+      )) ||
       (filter === "overdue"
         ? r.due &&
           r.due < TODAY &&
@@ -438,7 +453,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
       (assigneeFilter === "all" ||
         (assigneeFilter === "mine"
           ? r.assigneeId === data.session.id
-          : !r.assigneeId)) &&
+          : r.assignmentKnown !== false && !r.assigneeId)) &&
       text.toLowerCase().includes(query.toLowerCase())
     );
   });
@@ -571,6 +586,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
                     onClick={() => go("orders", o.id)}
                   >
                     <b>{o.id}</b>
+                    <small>{receivedLabel(o)}</small>
                     <span>{o.title}</span>
                     <small>
                       {data.people.find((p) => p.id === o.personId)?.name}
@@ -605,6 +621,9 @@ export function ObjectList({ kind, data, go, openPanel }) {
                       {r.id} · {r.title}
                     </button>
                     {r.draft && <Badge>Черновик</Badge>}
+                    <small>{receivedLabel(r)}</small>
+                    {r.phone && <small><OrderPhone value={r.phone} /></small>}
+                    {r.email && <small>{r.email}</small>}
                     <small>
                       {data.people.find((p) => p.id === r.personId)?.name}
                     </small>
@@ -667,6 +686,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
                 )}
                 <span className="object-list-copy">
                   <b>{r.title || r.name}</b>
+                  {kind === "requests" && <small>{[r.phone, r.email, receivedLabel(r)].filter(Boolean).join(" · ")}</small>}
                   <small>
                     {kind === "requests"
                       ? `${person?.name || "Без контакта"} · ${r.assignee} · ${r.source}`

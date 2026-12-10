@@ -8,6 +8,7 @@ import {
   verifiedBackend,
 } from "@/server/live.mjs";
 import { projectLive } from "@/server/live-projection.mjs";
+import { mayReadContacts, shippingQuery } from "@/server/order-contacts.mjs";
 export const dynamic = "force-dynamic";
 export async function GET() {
   try {
@@ -29,7 +30,10 @@ export async function GET() {
       ["rooms", "/admin/room-sets", "room_sets"],
     ] as const;
     const desk = await deskPromise;
-    const allDefinitions = definitions;
+    const contacts = desk.contract === "woodright-desk-v1" && mayReadContacts(desk.access);
+    const allDefinitions = contacts
+      ? [...definitions, ["shipping", shippingQuery, "orders"] as const]
+      : definitions;
     const visibleDefinitions = allDefinitions.filter(([key]) =>
       desk.access?.role === "production"
         ? false
@@ -39,7 +43,7 @@ export async function GET() {
     );
     const results = await Promise.allSettled(
       visibleDefinitions.map(([key, path, field]) =>
-        ["orders", "people", "requests", "processes", "rooms"].includes(key)
+        ["shipping", "orders", "people", "requests", "processes", "rooms"].includes(key)
           ? readPaged(path, field, session)
           : upstream(path, { session }),
       ),

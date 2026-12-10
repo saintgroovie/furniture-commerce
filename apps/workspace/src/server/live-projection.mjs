@@ -1,3 +1,4 @@
+import { orderContacts, mayReadContacts } from "./order-contacts.mjs";
 // Presentation only. Medusa facts stay in Medusa; never seed or persist this snapshot.
 const text = (value) => (typeof value === "string" ? value : "");
 const array = (value) => (Array.isArray(value) ? value : []);
@@ -64,7 +65,7 @@ export function projectLive(
     name: text(p.name) || "Имя не указано",
     initials: initials(text(p.name)) || "?",
     email: text(p.email),
-    phone: text(p.phone),
+    phone: mayReadContacts(features.access) ? text(p.phone) : "",
     source: text(p.source),
     role: "Лид",
     companyId: "",
@@ -73,23 +74,28 @@ export function projectLive(
     comment: text(p.comment),
     updatedAt: text(p.updated_at),
   }));
+  const leads = new Map(people.map((p) => [p.id, p]));
+  const contacts = orderContacts(features.access, sourceStates.shipping?.ok ? sources.shipping?.orders : []);
   const requests = array(sources.requests?.bespoke_requests).map((r) => ({
     id: text(r.id),
     title:
       text(r.comment).split("\n")[0].slice(0, 140) ||
       "Запрос индивидуального расчёта",
     personId: text(r.lead_id),
+    phone: mayReadContacts(features.access) ? text(leads.get(r.lead_id)?.phone) : "",
+    email: mayReadContacts(features.access) ? text(leads.get(r.lead_id)?.email) : "",
     status: text(r.status),
     statusLabel: requestLabels[r.status] || text(r.status),
     source:
       sources.people?.leads?.find((p) => p.id === r.lead_id)?.payload
         ?.origin === "woodright_os"
         ? "Woodright OS"
-        : "Сайт",
+        : ({ bespoke: "Индивидуальный расчёт", room_adapt: "Адаптация комнаты", contact: "Форма связи" }[leads.get(r.lead_id)?.source] || "Не указано"),
     next: "",
     due: "",
     note: text(r.comment),
     internalNotes: text(r.internal_notes),
+    createdAt: text(r.created_at),
     updatedAt: text(r.updated_at),
     dimensions: text(r.dimensions),
     materials: text(r.materials),
@@ -116,6 +122,7 @@ export function projectLive(
   );
   const orders = array(sources.orders?.orders).map((o) => {
     const process = processes.get(o.id);
+    const contact = contacts.get(o.id);
     return {
       id: text(o.id),
       title: `№ ${o.display_id ?? o.id}`,
@@ -123,6 +130,13 @@ export function projectLive(
       personId: text(o.metadata?.woodright_os?.person_id),
       customerName: text(o.metadata?.woodright_os?.customer_name),
       email: text(o.email),
+      createdAt: text(o.created_at),
+      phone: contact?.phone || (mayReadContacts(features.access) ? text(o.phone) : ""),
+      comment: mayReadContacts(features.access) ? text(o.metadata?.comment) : "",
+      recipient: contact?.recipient || "",
+      address: contact?.address || "",
+      source: o.metadata?.woodright_os?.request_id ? "Заявка Woodright OS" : contact?.channel || "",
+      contactUnavailable: Boolean(mayReadContacts(features.access) && !o.is_draft_order && !contact),
       stage: process
         ? stageLabels[process.current_stage] || process.current_stage
         : "Не начато",
