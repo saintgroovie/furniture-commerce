@@ -34,7 +34,7 @@ export async function CategoryPageView({ scope, props }: { scope: CategoryScope;
   const parent = scope === "kids" ? "/kids/catalog" : "/catalog"
   return <div data-state={entries.length ? "success" : "empty"}>
     <nav aria-label="Хлебные крошки" className="nav-links"><Link href="/">Главная</Link>{scope === "kids" && <Link href="/kids">Детская</Link>}<Link href={parent}>Каталог</Link><span aria-current="page">{page.h1}</span></nav>
-    <div className="catalog-hero"><h1>{page.h1}</h1><p className="info-text">{page.intro}</p>
+    <div className="catalog-hero" style={{ marginTop: 16 }}><h1>{page.h1}</h1><p className="info-text">{page.intro}</p>
       <div className="nav-links"><a href="#category-products">{page.main_cta}</a><Link href="/contacts">{page.secondary_cta}</Link></div>
     </div>
     <div id="category-products"><CatalogFilterControls basePath={page.path} state={state} facets={facets} resultCount={entries.length}>
