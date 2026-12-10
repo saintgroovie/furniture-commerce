@@ -50,7 +50,7 @@ import {
   LivePanel,
   LiveObjectDetail,
 } from "./Live.jsx";
-import { todayGroups, reconcileCatalog } from "./model.mjs";
+import { todayGroups, reconcileCatalog, triageCounts } from "./model.mjs";
 import { TodayView, ObjectList } from "./BusinessViews.jsx";
 import { Files } from "./Files.jsx";
 import { Companies, Team } from "./Team.jsx";
@@ -61,7 +61,7 @@ import { Invoices } from "./Invoices.jsx";
 import "./invoices.css";
 const NAV_NAMES = {
   today: "Рабочая очередь",
-  requests: "Обращения",
+  requests: "Заявки",
   people: "Люди",
   companies: "Компании",
   orders: "Заказы",
@@ -245,16 +245,25 @@ export function App() {
         : "Продажи";
   function nav(page, label, Icon, child = false) {
     if (data.access && !data.access.pages.includes(page)) return null;
+    const counts = triageCounts(data, page);
+    const description = !counts ? label : counts.unknown
+      ? label + ". Список загружен не полностью"
+      : label + ". Новых " + counts.fresh + ", всего необработанных " + counts.pending;
     return (
       <a
         className={`nav-item ${child ? "child" : ""} ${route.page === page ? "active" : ""}`}
         href={`#/${page}`}
-        aria-label={label}
-        title={label}
+        aria-label={description}
+        title={description}
         aria-current={route.page === page ? "page" : undefined}
       >
         <Icon size={child ? 19 : 21} weight="light" />
         <span>{label}</span>
+        {counts && (
+          <small className="nav-triage" aria-hidden="true">
+            {counts.unknown ? "…" : <><b>{counts.fresh}</b> / {counts.pending}</>}
+          </small>
+        )}
         {page === "today" && overdue > 0 && (
           <small className="nav-count">{overdue}</small>
         )}
@@ -327,7 +336,12 @@ export function App() {
         </a>
         <nav>
           {nav("today", "Сегодня", CalendarBlank)}
-          {["requests", "people", "companies"].some(canPage) && (
+          {nav("requests", "Заявки", ChatCircle)}
+          {nav("orders", "Заказы", Cube)}
+          {(canPage("requests") || canPage("orders")) && (
+            <small className="triage-key">Новые / всего необработанных</small>
+          )}
+          {["people", "companies"].some(canPage) && (
             <div className="nav-group">
               <button
                 className="nav-parent"
@@ -345,7 +359,6 @@ export function App() {
               </button>
               {expanded.sales && (
                 <div>
-                  {nav("requests", "Обращения", ChatCircle, true)}
                   {nav("people", "Люди", User, true)}
                   {nav("companies", "Компании", Buildings, true)}
                 </div>
@@ -353,7 +366,6 @@ export function App() {
             </div>
           )}
           <div className="nav-divider" />
-          {nav("orders", "Заказы", Cube)}
           <div className="nav-group">
             <button
               className="nav-parent"
@@ -545,7 +557,7 @@ export function App() {
           { page: "today", label: "Работа", Icon: CalendarBlank },
           {
             page: "requests",
-            label: data.access?.role === "production" ? "Обращения" : "Продажи",
+            label: "Заявки",
             Icon: Users,
           },
           { page: "orders", label: "Заказы", Icon: Cube },

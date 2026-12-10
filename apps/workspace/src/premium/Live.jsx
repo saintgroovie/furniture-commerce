@@ -1,3 +1,5 @@
+import { OrderPhone } from "./OrderPhone.jsx";
+import { receivedLabel, requestTime } from "./model.mjs";
 import { workspacePath } from "../lib/paths.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -179,7 +181,8 @@ export function Login({ error, onLogin }) {
 export const sourceNames = {
   products: "Каталог",
   people: "Люди",
-  requests: "Обращения",
+  requests: "Заявки",
+  shipping: "Контакты доставки",
   orders: "Заказы",
   processes: "Изготовление",
   rooms: "Комнаты",
@@ -828,6 +831,20 @@ export function LiveObjectDetail({
               требуют отдельных подтверждений.
             </Notice>
           )}
+          <Section title="Данные заказа">
+            <Definition items={[
+              ...(data.access?.pages?.includes("people") ? [
+                ["Телефон", item.contactUnavailable && !item.phone ? "Не загрузился" : <OrderPhone value={item.phone} />],
+                ["Электронная почта", item.email],
+                ["Получатель", item.recipient || item.customerName],
+                ["Адрес доставки", item.contactUnavailable ? "Не загрузился" : item.address],
+              ] : []),
+              ["Поступил", requestTime(item.createdAt)],
+              ["Источник", item.source],
+              ["Ответственный", item.assignee],
+              ["Комментарий", item.comment],
+            ]} />
+          </Section>
           <div className="order-axes">
             {[
               ...(data.access?.financial === false
@@ -848,7 +865,11 @@ export function LiveObjectDetail({
                 ["Номер", item.displayId],
                 [
                   "Статус",
-                  item.draft ? "Черновик" : item.status || "Не указан",
+                  item.draft ? "Черновик" : ({
+                    pending: "Ожидает обработки", completed: "Завершён",
+                    canceled: "Отменён", requires_action: "Требуется действие",
+                    archived: "В архиве",
+                  }[item.status] || item.status),
                 ],
                 ...(data.access?.financial === false
                   ? []
@@ -863,7 +884,7 @@ export function LiveObjectDetail({
                       {person.name}
                     </button>
                   ) : (
-                    item.customerName || item.email || "Не указан"
+                    item.customerName || item.recipient || item.email || "Не указано"
                   ),
                 ],
                 ["Ориентир производства", item.estimate || "Не указан"],
@@ -916,7 +937,7 @@ export function LiveObjectDetail({
                         <td>{l.qty}</td>
                         {data.access?.financial !== false && (
                           <td>
-                            {new Intl.NumberFormat("ru-RU", {
+                            {l.price === "" ? "Не указано" : new Intl.NumberFormat("ru-RU", {
                               style: "currency",
                               currency: item.currency || "RUB",
                             }).format(Number(l.price))}
@@ -980,12 +1001,27 @@ export function LiveObjectDetail({
           </div>
           <div className="object-workspace">
             <div>
+              {data.access?.pages?.includes("people") && (
+                <Section title="Контакт">
+                  <Definition items={[
+                    ["Телефон", <OrderPhone value={item.phone} />],
+                    ["Электронная почта", item.email],
+                    ["Имя", person?.name],
+                  ]} />
+                </Section>
+              )}
               <Section title="Запрос клиента">
+                <p><strong>{receivedLabel(item)}</strong></p>
+                {requestTime(item.updatedAt) && Date.parse(item.updatedAt) > Date.parse(item.createdAt) && (
+                  <p className="muted small">Изменено {requestTime(item.updatedAt)}</p>
+                )}
                 <p className="preserve-lines">
                   {item.note || "Комментарий не указан"}
                 </p>
                 <Definition
                   items={[
+                    ["Источник", item.source],
+                    ["Ответственный", item.assignee],
                     ["Размеры", item.dimensions || "Не указаны"],
                     ["Материалы", item.materials || "Не указаны"],
                     ...(data.access?.financial === false
@@ -1149,17 +1185,6 @@ export function LiveObjectDetail({
               </Section>
             </div>
             <aside>
-              {(!data.access || data.access.pages.includes("people")) && (
-                <Section title="Контакт">
-                  <Definition
-                    items={[
-                      ["Имя", person?.name || "Не указан"],
-                      ["Телефон", person?.phone || "Не указан"],
-                      ["Email", person?.email || "Не указан"],
-                    ]}
-                  />
-                </Section>
-              )}
               <Button
                 variant="secondary"
                 icon={Paperclip}
