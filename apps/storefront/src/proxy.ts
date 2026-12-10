@@ -208,6 +208,12 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Never trust a client-supplied path hint, even on asset-like missing URLs.
+    // Ordinary assets without this header keep the exclusions below.
+    {
+      source: "/:path*",
+      has: [{ type: "header", key: "x-woodright-pathname" }],
+    },
     /*
      * All routes except Next static assets and images that should stay
      * cache-friendly without CSP nonce variance on every chunk.
