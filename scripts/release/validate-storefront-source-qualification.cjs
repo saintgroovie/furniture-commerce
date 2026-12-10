@@ -21,7 +21,7 @@ function canonicalTestContext(map){
 function testContextMap(c){
   if(c.test_context===undefined)return null;
   const map=canonicalTestContext(c.test_context);
-  if(!['common-storefront-b461-v1','gallery-storefront-01f-exact7-v1','contacts-roi-storefront-b173-exact8-v1','native-family-storefront-cf211-exact20-v1','native-family-storefront-cf211-exact22-v1','seo-storefront-ab1-exact5-v1','seo-storefront-ab1-exact6-v2','seo-storefront-ab1-exact8-room-preflight-v1','photo-card-sku-c3f1-exact166-v1','photo-card-sku-c3f1-exact166-ts2300-v1','photo-card-sku-c3f1-exact166-origin-v1','photo-card-sku-c3f1-exact168-fidelity19-v1','photo-card-sku-c3f1-exact168-prepared-recovery-v1','seo-category5-8b9e-exact10-v1','seo-category5-http404-9b86-exact3-v1'].includes(c.kind)||!map[TEST_CONTEXT_FILE]||c.context_hashes[TEST_CONTEXT_FILE]!==map[TEST_CONTEXT_FILE].sha256)fail('test context binding');
+  if(!['common-storefront-b461-v1','gallery-storefront-01f-exact7-v1','contacts-roi-storefront-b173-exact8-v1','native-family-storefront-cf211-exact20-v1','native-family-storefront-cf211-exact22-v1','seo-storefront-ab1-exact5-v1','seo-storefront-ab1-exact6-v2','seo-storefront-ab1-exact8-room-preflight-v1','photo-card-sku-c3f1-exact166-v1','photo-card-sku-c3f1-exact166-ts2300-v1','photo-card-sku-c3f1-exact166-origin-v1','photo-card-sku-c3f1-exact168-fidelity19-v1','photo-card-sku-c3f1-exact168-prepared-recovery-v1','seo-category5-8b9e-exact10-v1','seo-category5-http404-9b86-exact3-v1','seo-category5-spacing-5910-exact1-v1'].includes(c.kind)||!map[TEST_CONTEXT_FILE]||c.context_hashes[TEST_CONTEXT_FILE]!==map[TEST_CONTEXT_FILE].sha256)fail('test context binding');
   return map;
 }
 function contextOptions(c,opts={}){
@@ -186,6 +186,7 @@ function sourcePaths(c){
     if(c.kind==='seo-storefront-ab1-exact6-v2')fail('missing P02 corrected exact6 path map');
     if(c.kind==='seo-storefront-ab1-exact8-room-preflight-v1')fail('missing P02 room preflight exact8 path map');
     if(c.kind==='seo-category5-8b9e-exact10-v1')fail('missing CATEGORY5 exact10 path map');
+    if(c.kind==='seo-category5-spacing-5910-exact1-v1')fail('missing CATEGORY5 spacing exact1 path map');
     if(c.kind==='seo-category5-http404-9b86-exact3-v1')fail('missing CATEGORY5 HTTP404 exact3 path map');
     if(c.kind==='photo-card-sku-c3f1-exact166-v1')fail('missing exact166 path map');
     if(c.kind==='photo-card-sku-c3f1-exact166-ts2300-v1')fail('missing TS2300 exact166 path map');
@@ -248,6 +249,13 @@ function sourcePaths(c){
     // Draft nulls are deliberately non-executable; only an actual Git receipt fills them.
     if(!/^[0-9a-f]{40}$/.test(c.source_sha||'')||!/^[0-9a-f]{40}$/.test(c.source_tree||'')||c.source_sha===c.base_sha||c.source_tree===c.base_tree||!/^release\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(c.release_ref||'')||c.release_ref.includes('..'))fail('P02 room preflight genuine immutable source metadata required');
     if(['94ac8e55270e0242a875f6677b83845d5f299e4e','4a42f3bd3ddf2b13e141f8de23d08dabdd4eb4b0'].includes(c.source_sha)||['e847888e61f1552a7a8e748ba1fcf1ececb9c187','7ec15dba0d54aceb63f4e8ec3e7aca7f918dc103'].includes(c.source_tree)||['release/seo-sitemap-rooms-ab1-20261030','release/seo-sitemap-rooms-ab1-closed6-20261102'].includes(c.release_ref))fail('historical P02 identities cannot be reused for exact8');
+  }else if(c.kind==='seo-category5-spacing-5910-exact1-v1'){
+    if(names.length!==1||hash(JSON.stringify(c.paths))!=='33827a404e5e10808b96fd7a5159ae126112b2764d798e07cf2a12ba73403ac7')fail('closed CATEGORY5 spacing exact1 path/blob/mode map');
+    if(c.base_sha!=='5910531f08c5daa552e530018e6dfc152005e772'||c.base_tree!=='bb998fe144931be416ac87e3c1f79b46d49b8189'||c.production_base_sha!=='8b9e7810acfaf6fe11d2f80f0619c4309e764f8e'||c.production_storefront_digest!=='sha256:bf915038c37d38307c130e331aaf4d2c148fe00b415096a934f8b1f97677fa9b')fail('CATEGORY5 spacing genuine parent and production pair');
+    if(c.source_tree!=='d46f7d35ca07e10bccf12624ef9a04d9c404976e'||c.release_ref!=='release/seo-category5-spacing-5910-20261204')fail('CATEGORY5 spacing exact reviewed tree/release');
+    if(c.backend_revision!=='b121f193064aea1733a132bca431f082e6ae8072'||c.backend_tree!=='ecd092a0f057865c361ae07f0c4efcee07210f41'||c.backend_digest!=='sha256:98c0bf52c856b6a047957cc135ce8bdf5266ca5cb7859836a5b9c6ee69a0712f')fail('CATEGORY5 spacing retained backend');
+    if(hash(JSON.stringify({protected_before:c.protected_before,protected:c.protected,context_hashes:c.context_hashes,test_context:c.test_context,retained_backend_proof:c.retained_backend_proof,workflow:c.workflow,workflow_sha256:c.workflow_sha256}))!=='d2a2de63e2e0afaa7a65ba31bfc1b9e3fcd1c80ba03c0a72ef57629419f68558')fail('CATEGORY5 spacing sealed protected/context/workflow pins');
+    if(!/^[0-9a-f]{40}$/.test(c.source_sha||'')||c.source_sha===c.base_sha)fail('CATEGORY5 spacing genuine immutable source commit required');
   }else if(c.kind==='seo-category5-http404-9b86-exact3-v1'){
     if(names.length!==3||hash(JSON.stringify(c.paths))!=='3cb8474c3cb42edfeac50d558bed7348669e351c5f25c1a2978bf8e4ab6b6fe6')fail('closed CATEGORY5 HTTP404 exact3 path/blob/mode map');
     // This is the genuine accepted source parent, not a claim that it was published.
@@ -291,14 +299,14 @@ function sourcePaths(c){
   return c.paths;
 }
 function workflowEnvironment(id,c){
-  const values={POLICY_ID:id,RELEASE_REF:c.release_ref,BASE_SHA:c.kind==='seo-category5-http404-9b86-exact3-v1'?c.production_base_sha:c.base_sha,BE_REVISION:c.backend_revision,BE_DIGEST:c.backend_digest,SF_BASE_DIGEST:c.production_storefront_digest,TEST_OVERLAY_MODE:Object.keys(c.test_overlays).length?'sealed':'none',TEST_CONTEXT_MODE:testContextMap(c)?'sealed':'none'};
+  const values={POLICY_ID:id,RELEASE_REF:c.release_ref,BASE_SHA:['seo-category5-http404-9b86-exact3-v1','seo-category5-spacing-5910-exact1-v1'].includes(c.kind)?c.production_base_sha:c.base_sha,BE_REVISION:c.backend_revision,BE_DIGEST:c.backend_digest,SF_BASE_DIGEST:c.production_storefront_digest,TEST_OVERLAY_MODE:Object.keys(c.test_overlays).length?'sealed':'none',TEST_CONTEXT_MODE:testContextMap(c)?'sealed':'none'};
   if(!/^[a-z0-9-]+$/.test(id)||!/^release\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(c.release_ref)||c.release_ref.includes('..')||![c.source_sha,c.source_tree,c.base_sha,c.base_tree,c.backend_revision,c.backend_tree].every(x=>/^[0-9a-f]{40}$/.test(x))||![c.backend_digest,c.production_storefront_digest].every(x=>/^sha256:[0-9a-f]{64}$/.test(x)))fail('unsafe registered workflow identity');
   sourcePaths(c);
   return Object.entries(values).map(([k,v])=>`${k}=${v}\n`).join('');
 }
 function requireInput(c,i){
-  if(c.kind==='seo-category5-http404-9b86-exact3-v1'&&c.production_base_sha!=='8b9e7810acfaf6fe11d2f80f0619c4309e764f8e')fail('CATEGORY5 HTTP404 exact production base');
-  for(const [field,key] of [['sourceSha','source_sha'],['productionBaseSha',c.kind==='seo-category5-http404-9b86-exact3-v1'?'production_base_sha':'base_sha'],['releaseRef','release_ref'],['backendRevision','backend_revision'],['backendDigest','backend_digest'],['productionStorefrontDigest','production_storefront_digest']])if(i[field]!==c[key])fail('contract mismatch: '+field);
+  if(['seo-category5-http404-9b86-exact3-v1','seo-category5-spacing-5910-exact1-v1'].includes(c.kind)&&c.production_base_sha!=='8b9e7810acfaf6fe11d2f80f0619c4309e764f8e')fail('CATEGORY5 HTTP404 exact production base');
+  for(const [field,key] of [['sourceSha','source_sha'],['productionBaseSha',['seo-category5-http404-9b86-exact3-v1','seo-category5-spacing-5910-exact1-v1'].includes(c.kind)?'production_base_sha':'base_sha'],['releaseRef','release_ref'],['backendRevision','backend_revision'],['backendDigest','backend_digest'],['productionStorefrontDigest','production_storefront_digest']])if(i[field]!==c[key])fail('contract mismatch: '+field);
   if(!/^[0-9a-f]{40}$/.test(i.trustedPolicySha||''))fail('trusted policy SHA');
 }
 function sourceFacts(c,repo,post,job,checkExtra=null,contextOpts=undefined){
