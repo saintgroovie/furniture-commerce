@@ -1,3 +1,4 @@
+import { OrderDetail } from "./OrderDetail.jsx";
 import { OrderPhone } from "./OrderPhone.jsx";
 import { receivedLabel, requestTime } from "./model.mjs";
 import { workspacePath } from "../lib/paths.mjs";
@@ -610,17 +611,6 @@ export function LivePanel({ panel, data, onClose, refresh, go, notify }) {
     </Drawer>
   );
 }
-function formatTotal(order) {
-  if (order.totalMinor == null) return "Сумма не передана";
-  try {
-    return new Intl.NumberFormat("ru-RU", {
-      style: "currency",
-      currency: order.currency || "RUB",
-    }).format(order.totalMinor / 100);
-  } catch {
-    return "Валюта не указана";
-  }
-}
 export function LiveObjectDetail({
   kind,
   id,
@@ -652,6 +642,8 @@ export function LiveObjectDetail({
         action={<Button onClick={() => go(kind)}>К списку</Button>}
       />
     );
+  if (kind === "orders")
+    return <OrderDetail item={item} data={data} go={go} openPanel={openPanel} refresh={refresh} notify={notify} />;
   const person = data.people.find((p) => p.id === item.personId),
     photos = data.files.filter((f) => f.objectId === id);
   async function saveRequest(e) {
@@ -694,7 +686,7 @@ export function LiveObjectDetail({
             >
               Редактировать товар
             </Button>
-          ) : ["orders", "requests"].includes(kind) &&
+          ) : kind === "requests" &&
             (!data.access || data.access.pages.includes("invoices")) ? (
             <Button
               icon={Receipt}
@@ -821,144 +813,6 @@ export function LiveObjectDetail({
               </Section>
             </aside>
           </div>
-        </>
-      ) : kind === "orders" ? (
-        <>
-          {item.setupPending && data.capabilities.orderCreate && <Notice><p>Сохранение назначения не завершено.</p><Button onClick={() => openPanel({ type: "orderCreate", requestId: item.requestId })}>Завершить сохранение заказа</Button></Notice>}
-          {item.draft && (
-            <Notice>
-              Черновик заказа в Medusa. Оплата, резерв и передача в производство
-              требуют отдельных подтверждений.
-            </Notice>
-          )}
-          <Section title="Данные заказа">
-            <Definition items={[
-              ...(data.access?.pages?.includes("people") ? [
-                ["Телефон", item.contactUnavailable && !item.phone ? "Не загрузился" : <OrderPhone value={item.phone} />],
-                ["Электронная почта", item.email],
-                ["Получатель", item.recipient || item.customerName],
-                ["Адрес доставки", item.contactUnavailable ? "Не загрузился" : item.address],
-              ] : []),
-              ["Поступил", requestTime(item.createdAt)],
-              ["Источник", item.source],
-              ["Ответственный", item.assignee],
-              ["Комментарий", item.comment],
-            ]} />
-          </Section>
-          <div className="order-axes">
-            {[
-              ...(data.access?.financial === false
-                ? []
-                : [["Оплата", item.payment]]),
-              ["Изготовление", item.stage],
-              ["Доставка", item.delivery],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <small>{label}</small>
-                <Badge>{value}</Badge>
-              </div>
-            ))}
-          </div>
-          <Section title="Заказ">
-            <Definition
-              items={[
-                ["Номер", item.displayId],
-                [
-                  "Статус",
-                  item.draft ? "Черновик" : ({
-                    pending: "Ожидает обработки", completed: "Завершён",
-                    canceled: "Отменён", requires_action: "Требуется действие",
-                    archived: "В архиве",
-                  }[item.status] || item.status),
-                ],
-                ...(data.access?.financial === false
-                  ? []
-                  : [["Сумма", formatTotal(item)]]),
-                [
-                  "Контакт",
-                  person ? (
-                    <button
-                      className="inline-link"
-                      onClick={() => go("people", person.id)}
-                    >
-                      {person.name}
-                    </button>
-                  ) : (
-                    item.customerName || item.recipient || item.email || "Не указано"
-                  ),
-                ],
-                ["Ориентир производства", item.estimate || "Не указан"],
-              ]}
-            />
-          </Section>
-          {item.requestId &&
-            data.requests.some((r) => r.id === item.requestId) && (
-              <Section title="Исходное обращение">
-                <Button
-                  variant="secondary"
-                  onClick={() => go("requests", item.requestId)}
-                >
-                  Открыть обращение и его файлы
-                </Button>
-              </Section>
-            )}
-          {item.notes && (
-            <Section title="Спецификация">
-              <p className="preserve-lines">{item.notes}</p>
-            </Section>
-          )}
-          <Section title="Позиции">
-            {item.lines.length ? (
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Наименование</th>
-                      <th>Количество</th>
-                      {data.access?.financial !== false && (
-                        <th>Цена за единицу</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {item.lines.map((l, i) => (
-                      <tr key={l.id || i}>
-                        <td>
-                          {l.name}
-                          {l.variantTitle && (
-                            <small>
-                              {l.variantTitle === "Default"
-                                ? "Базовое исполнение"
-                                : l.variantTitle}
-                            </small>
-                          )}
-                          {l.sku && <small>{l.sku}</small>}
-                        </td>
-                        <td>{l.qty}</td>
-                        {data.access?.financial !== false && (
-                          <td>
-                            {l.price === "" ? "Не указано" : new Intl.NumberFormat("ru-RU", {
-                              style: "currency",
-                              currency: item.currency || "RUB",
-                            }).format(Number(l.price))}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <Notice>Состав заказа не передан текущим подключением</Notice>
-            )}
-          </Section>
-          <Section title="Изготовление">
-            <p>{item.note || "Внутренняя заметка не добавлена"}</p>
-            <Notice>
-              Оплата и доставка показаны из Medusa. Изменение производственного
-              этапа будет доступно после проверки прав и сохранения.
-            </Notice>
-          </Section>
         </>
       ) : kind === "requests" ? (
         <>
@@ -1245,7 +1099,7 @@ export function LiveObjectDetail({
           )}
         </Section>
       )}
-      {["people", "requests", "orders"].includes(kind) && (
+      {["people", "requests"].includes(kind) && (
         <Assignment
           key={`${kind}/${id}`}
           kind={kind}
@@ -1256,7 +1110,7 @@ export function LiveObjectDetail({
         />
       )}
       {data.capabilities.documents &&
-        ["people", "requests", "orders"].includes(kind) && (
+        ["people", "requests"].includes(kind) && (
           <Section title="Счета">
             <div className="form-stack">
               {linkedInvoices(data, id).map((i) => (
@@ -1291,7 +1145,7 @@ export function LiveObjectDetail({
         notify={notify}
       />
       {data.capabilities.history &&
-        ["people", "requests", "orders"].includes(kind) && (
+        ["people", "requests"].includes(kind) && (
           <History
             data={data}
             type={
