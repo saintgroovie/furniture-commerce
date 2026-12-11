@@ -429,6 +429,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
     },
   };
   const c = configs[kind];
+  const queue = kind === "requests" || kind === "orders";
   const rows = source.filter((r) => {
     const person = data.people.find((p) => p.id === r.personId),
       text = `${r.id} ${r.title || r.name} ${r.sku || ""} ${person?.name || ""}`;
@@ -457,18 +458,32 @@ export function ObjectList({ kind, data, go, openPanel }) {
       text.toLowerCase().includes(query.toLowerCase())
     );
   });
+  const assigneeControl = (data.capabilities.assignments &&
+        ["people", "requests", "orders"].includes(kind) && (
+          <Field label={queue ? "Ответственный" : "Показать по ответственному"}>
+            <select
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value)}
+            >
+              <option value="all">Вся команда</option>
+              <option value="mine">Мои карточки</option>
+              <option value="unassigned">Без ответственного</option>
+            </select>
+          </Field>
+        )
+  );
   return (
-    <div className="standard-page">
+    <div className={queue ? "standard-page record-queue" : "standard-page"}>
       <PageHeading
         title={c.title}
         kicker={
-          ["requests", "people", "companies"].includes(kind)
+          ["people", "companies"].includes(kind)
             ? "Продажи"
             : kind === "products" || kind === "rooms"
               ? "Каталог"
               : undefined
         }
-        description={c.description}
+        description={queue ? undefined : c.description}
         action={
           <Button
             disabled={
@@ -518,19 +533,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
         value={filter}
         onChange={setFilter}
       />
-      {data.capabilities.assignments &&
-        ["people", "requests", "orders"].includes(kind) && (
-          <Field label="Показать по ответственному">
-            <select
-              value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value)}
-            >
-              <option value="all">Вся команда</option>
-              <option value="mine">Мои карточки</option>
-              <option value="unassigned">Без ответственного</option>
-            </select>
-          </Field>
-        )}
+      {!queue && assigneeControl}
       <div className="list-toolbar">
         <div className="input-search">
           <MagnifyingGlass size={18} />
@@ -541,6 +544,15 @@ export function ObjectList({ kind, data, go, openPanel }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {queue && (
+          <label className="field queue-status-select">
+            <span>Статус</span>
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              {c.tabs.map(([value, label]) => <option key={value} value={value}>{value === "all" ? "Все статусы" : label}</option>)}
+            </select>
+          </label>
+        )}
+        {queue && assigneeControl}
         <span className="muted small">Найдено: {rows.length}</span>
       </div>
       {!rows.length ? (
@@ -602,7 +614,8 @@ export function ObjectList({ kind, data, go, openPanel }) {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Заказ / клиент</th>
+                <th>Заказ</th>
+                <th>Клиент</th>
                 {data.access?.financial !== false && <th>Оплата</th>}
                 <th>Изготовление</th>
                 <th>Доставка</th>
@@ -618,26 +631,28 @@ export function ObjectList({ kind, data, go, openPanel }) {
                       className="table-link"
                       onClick={() => go(kind, r.id)}
                     >
-                      {r.id} · {r.title}
+                      {r.title || r.id}
                     </button>
                     {r.draft && <Badge>Черновик</Badge>}
-                    <small>{receivedLabel(r)}</small>
+                    <small>{requestTime(r.createdAt) || receivedLabel(r)}</small>
+                  </td>
+                  <td>
                     {r.phone && <small><OrderPhone value={r.phone} /></small>}
-                    {r.email && <small>{r.email}</small>}
+                    {r.email && !r.phone && <small>{r.email}</small>}
                     <small>
                       {data.people.find((p) => p.id === r.personId)?.name}
                     </small>
                   </td>
-                  {data.access?.financial !== false && <td>
+                  {data.access?.financial !== false && <td data-label="Оплата">
                     <Badge tone={tone(r.payment)}>{r.payment}</Badge>
                   </td>}
-                  <td>
+                  <td data-label="Изготовление">
                     <Badge tone={tone(r.stage)}>{r.stage}</Badge>
                   </td>
-                  <td>
+                  <td data-label="Доставка">
                     <Badge tone="waiting">{r.delivery}</Badge>
                   </td>
-                  {data.access?.financial !== false && <td className="money">
+                  {data.access?.financial !== false && <td data-label="Сумма" className="money">
                     {r.totalMinor == null
                       ? "Не указана"
                       : new Intl.NumberFormat("ru-RU", {
@@ -656,6 +671,19 @@ export function ObjectList({ kind, data, go, openPanel }) {
               ))}
             </tbody>
           </table>
+        </div>
+      ) : kind === "requests" ? (
+        <div className="request-register">
+          <div className="register-head" aria-hidden="true"><span>Запрос</span><span>Контакт</span><span>Ответственный</span><span>Статус</span></div>
+          {rows.map((r) => {
+            const person = data.people.find((p) => p.id === r.personId);
+            return <button className="register-row" key={r.id} onClick={() => go(kind, r.id)}>
+              <span className="register-brief"><strong>{r.title}</strong><small>{requestTime(r.createdAt) || receivedLabel(r)} · {r.source}</small></span>
+              <span className="register-contact">{person?.name || "Без контакта"}<small>{r.phone || r.email}</small></span>
+              <span className="register-owner">{r.assignee || "Не назначен"}{r.next && <small>{r.next}</small>}</span>
+              <span className="register-state"><Badge tone={tone(r.status)}>{r.statusLabel || r.status}</Badge>{r.due && <small className={r.due < TODAY && r.status !== "done" ? "critical-text" : ""}>{date(r.due)}</small>}</span>
+            </button>;
+          })}
         </div>
       ) : (
         <div className="object-list">
@@ -686,11 +714,8 @@ export function ObjectList({ kind, data, go, openPanel }) {
                 )}
                 <span className="object-list-copy">
                   <b>{r.title || r.name}</b>
-                  {kind === "requests" && <small>{[r.phone, r.email, receivedLabel(r)].filter(Boolean).join(" · ")}</small>}
                   <small>
-                    {kind === "requests"
-                      ? `${person?.name || "Без контакта"} · ${r.assignee} · ${r.source}`
-                      : kind === "people"
+                    {kind === "people"
                         ? `${r.role} · ${r.assignee}`
                         : kind === "companies"
                           ? `${r.type} · ${data.people.filter((p) => p.companyId === r.id).length} контактов`
@@ -698,9 +723,6 @@ export function ObjectList({ kind, data, go, openPanel }) {
                             ? `${r.sku} · ${typeLabel[r.type]} · ${r.collection}`
                             : `${r.compositionAvailable === false ? "Состав не передан" : r.productIds.length + " товаров"} · ${r.description}`}
                   </small>
-                  {kind === "requests" && (
-                    <span className="next-step">{r.next}</span>
-                  )}
                 </span>
                 <span className="object-list-end">
                   {kind === "products" && (
@@ -714,17 +736,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
                       {r.statusLabel || STATUS[r.status] || r.status}
                     </Badge>
                   )}
-                  {kind === "requests" && r.due && (
-                    <small
-                      className={
-                        r.due < TODAY && r.status !== "done"
-                          ? "critical-text"
-                          : "muted"
-                      }
-                    >
-                      {date(r.due)}
-                    </small>
-                  )}
+
                 </span>
                 <ArrowUpRight size={17} />
               </button>

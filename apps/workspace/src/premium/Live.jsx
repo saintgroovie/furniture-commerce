@@ -1,8 +1,7 @@
 import { OrderDetail } from "./OrderDetail.jsx";
-import { OrderPhone } from "./OrderPhone.jsx";
-import { receivedLabel, requestTime } from "./model.mjs";
+import { RequestDetail } from "./RequestDetail.jsx";
 import { workspacePath } from "../lib/paths.mjs";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowClockwise,
   ArrowUpRight,
@@ -34,7 +33,7 @@ import {
   PageHeading,
 } from "./ui.jsx";
 import { liveFetch } from "./storage.js";
-import { DeskTools, useDeskCommand } from "./DeskTools.jsx";
+import { DeskTools } from "./DeskTools.jsx";
 import { CreateRecord } from "./CreateRecord.jsx";
 import { History } from "./History.jsx";
 import { ContactEditor } from "./ContactEditor.jsx";
@@ -49,14 +48,6 @@ const types = {
   STANDARD: "Готовое изделие",
   CONFIGURABLE: "Выбор исполнения",
   BESPOKE: "По проекту",
-};
-const requestStatuses = {
-  new: "Новое",
-  contacted: "Связались",
-  quote_sent: "Расчёт отправлен",
-  paid: "Оплачено",
-  in_production: "В производстве",
-  completed: "Завершено",
 };
 export function Login({ error, onLogin }) {
   const [email, setEmail] = useState(""),
@@ -620,20 +611,7 @@ export function LiveObjectDetail({
   refresh,
   notify,
 }) {
-  const item = data[kind]?.find((x) => x.id === id),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [status, setStatus] = useState(item?.status || ""),
-    [notes, setNotes] = useState(item?.internalNotes || ""),
-    [details, setDetails] = useState(() => ({
-      comment: item?.note || "",
-      dimensions: item?.dimensions || "",
-      materials: item?.materials || "",
-      budget: item?.budget || "",
-    })),
-    [expectedUpdatedAt, setExpectedUpdatedAt] = useState(item?.updatedAt || "");
-  const sendCommand = useDeskCommand();
-  const attachmentsRef = useRef(null);
+  const item = data[kind]?.find((x) => x.id === id);
   if (!item)
     return (
       <Empty
@@ -644,31 +622,9 @@ export function LiveObjectDetail({
     );
   if (kind === "orders")
     return <OrderDetail item={item} data={data} go={go} openPanel={openPanel} refresh={refresh} notify={notify} />;
-  const person = data.people.find((p) => p.id === item.personId),
-    photos = data.files.filter((f) => f.objectId === id);
-  async function saveRequest(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await sendCommand({
-        type: "request.update",
-        id,
-        status,
-        notes,
-        expectedUpdatedAt,
-        ...(data.capabilities.crmCreate ? { details } : {}),
-      });
-      const latest = await refresh();
-      const updated = latest?.requests?.find((r) => r.id === id);
-      if (updated) setExpectedUpdatedAt(updated.updatedAt);
-      notify("Обращение обновлено");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  if (kind === "requests")
+    return <RequestDetail item={item} data={data} go={go} openPanel={openPanel} refresh={refresh} notify={notify} />;
+  const photos = data.files.filter((f) => f.objectId === id);
   return (
     <div className="standard-page">
       <PageHeading
@@ -685,14 +641,6 @@ export function LiveObjectDetail({
               onClick={() => openPanel({ type: "productEditor", id })}
             >
               Редактировать товар
-            </Button>
-          ) : kind === "requests" &&
-            (!data.access || data.access.pages.includes("invoices")) ? (
-            <Button
-              icon={Receipt}
-              onClick={() => openPanel({ type: "invoices", objectId: id })}
-            >
-              Счета
             </Button>
           ) : null
         }
@@ -814,247 +762,6 @@ export function LiveObjectDetail({
             </aside>
           </div>
         </>
-      ) : kind === "requests" ? (
-        <>
-          {(data.capabilities.orderCreate ||
-            data.orders.some((o) => o.requestId === id)) && (
-            <Section title="Заказ по обращению">
-              {data.orders
-                .filter((o) => o.requestId === id)
-                .map((o) => (
-                  <Button
-                    key={o.id}
-                    variant="secondary"
-                    onClick={() => go("orders", o.id)}
-                  >
-                    Открыть заказ {o.title}
-                  </Button>
-                ))}
-              {data.capabilities.orderCreate &&
-                !data.orders.some((o) => o.requestId === id) && (
-                  <Button
-                    onClick={() =>
-                      openPanel({ type: "orderCreate", requestId: id })
-                    }
-                  >
-                    Создать заказ из обращения
-                  </Button>
-                )}
-            </Section>
-          )}
-          <div className="object-state-bar">
-            <Badge>{item.statusLabel}</Badge>
-            {person && (
-              <button
-                className="inline-link"
-                onClick={() => go("people", person.id)}
-              >
-                {person.name}
-              </button>
-            )}
-          </div>
-          <div className="object-workspace">
-            <div>
-              {data.access?.pages?.includes("people") && (
-                <Section title="Контакт">
-                  <Definition items={[
-                    ["Телефон", <OrderPhone value={item.phone} />],
-                    ["Электронная почта", item.email],
-                    ["Имя", person?.name],
-                  ]} />
-                </Section>
-              )}
-              <Section title="Запрос клиента">
-                <p><strong>{receivedLabel(item)}</strong></p>
-                {requestTime(item.updatedAt) && Date.parse(item.updatedAt) > Date.parse(item.createdAt) && (
-                  <p className="muted small">Изменено {requestTime(item.updatedAt)}</p>
-                )}
-                <p className="preserve-lines">
-                  {item.note || "Комментарий не указан"}
-                </p>
-                <Definition
-                  items={[
-                    ["Источник", item.source],
-                    ["Ответственный", item.assignee],
-                    ["Размеры", item.dimensions || "Не указаны"],
-                    ["Материалы", item.materials || "Не указаны"],
-                    ...(data.access?.financial === false
-                      ? []
-                      : [["Бюджет", item.budget || "Не указан"]]),
-                  ]}
-                />
-              </Section>
-              <Section title="Внутренняя работа">
-                <form className="form-stack" onSubmit={saveRequest}>
-                  {data.capabilities.crmCreate && (
-                    <>
-                      <Field label="Запрос и описание">
-                        <textarea
-                          rows={5}
-                          maxLength={10201}
-                          required
-                          value={details.comment}
-                          onChange={(e) =>
-                            setDetails({ ...details, comment: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Размеры">
-                        <input
-                          maxLength={500}
-                          value={details.dimensions}
-                          onChange={(e) =>
-                            setDetails({
-                              ...details,
-                              dimensions: e.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-                      <Field label="Материалы">
-                        <textarea
-                          rows={3}
-                          maxLength={2000}
-                          value={details.materials}
-                          onChange={(e) =>
-                            setDetails({
-                              ...details,
-                              materials: e.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-                      <Field label="Бюджет">
-                        <input
-                          maxLength={500}
-                          value={details.budget}
-                          onChange={(e) =>
-                            setDetails({ ...details, budget: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </>
-                  )}
-                  <Field label="Статус обращения">
-                    <select
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value)}
-                      disabled={!data.capabilities.requestUpdate}
-                    >
-                      {Object.entries(requestStatuses).map(([value, label]) => (
-                        <option
-                          key={value}
-                          value={value}
-                          disabled={
-                            (value === "paid" && item.status !== "paid") ||
-                            (data.access?.role === "production" &&
-                              !["in_production", "completed"].includes(value))
-                          }
-                        >
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Заметки команды">
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={7}
-                      maxLength={20000}
-                      readOnly={!data.capabilities.requestUpdate}
-                    />
-                  </Field>
-                  {!data.capabilities.requestUpdate && (
-                    <Notice>
-                      Просмотр рабочей базы. Сохранение включается после
-                      проверки прав и защиты от одновременного редактирования.
-                    </Notice>
-                  )}
-                  <FormError>{error}</FormError>
-                  {item.updatedAt !== expectedUpdatedAt &&
-                    data.capabilities.requestUpdate && (
-                      <Notice tone="warning">
-                        <p>
-                          Карточка изменилась. Текущий статус:{" "}
-                          {item.statusLabel}.
-                        </p>
-                        <p className="preserve-lines">
-                          Заметки в базе: {item.internalNotes || "не добавлены"}
-                        </p>
-                        {data.capabilities.crmCreate && (
-                          <p className="preserve-lines">
-                            Запрос в базе: {item.note}
-                            <br />
-                            Размеры: {item.dimensions || "не указаны"}
-                            <br />
-                            Материалы: {item.materials || "не указаны"}
-                            <br />
-                            Бюджет: {item.budget || "не указан"}
-                          </p>
-                        )}
-                        <div className="desk-row-actions">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={() => {
-                              setNotes(item.internalNotes);
-                              setStatus(item.status);
-                              setDetails({
-                                comment: item.note,
-                                dimensions: item.dimensions,
-                                materials: item.materials,
-                                budget: item.budget,
-                              });
-                              setExpectedUpdatedAt(item.updatedAt);
-                              setError("");
-                            }}
-                          >
-                            Загрузить новую версию
-                          </Button>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => {
-                              setExpectedUpdatedAt(item.updatedAt);
-                              setError("");
-                            }}
-                          >
-                            Продолжить с моим текстом
-                          </button>
-                        </div>
-                      </Notice>
-                    )}
-                  <Button
-                    type="submit"
-                    disabled={
-                      !data.capabilities.requestUpdate ||
-                      busy ||
-                      item.updatedAt !== expectedUpdatedAt
-                    }
-                  >
-                    {busy ? "Сохраняем…" : "Сохранить"}
-                  </Button>
-                </form>
-              </Section>
-            </div>
-            <aside>
-              <Button
-                variant="secondary"
-                icon={Paperclip}
-                onClick={() => {
-                  attachmentsRef.current?.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start",
-                  });
-                  attachmentsRef.current?.focus({ preventScroll: true });
-                }}
-              >
-                Файлы обращения
-              </Button>
-            </aside>
-          </div>
-        </>
       ) : kind === "people" ? (
         <>
           {data.capabilities.personUpdate ? (
@@ -1099,7 +806,7 @@ export function LiveObjectDetail({
           )}
         </Section>
       )}
-      {["people", "requests"].includes(kind) && (
+      {kind === "people" && (
         <Assignment
           key={`${kind}/${id}`}
           kind={kind}
@@ -1110,7 +817,7 @@ export function LiveObjectDetail({
         />
       )}
       {data.capabilities.documents &&
-        ["people", "requests"].includes(kind) && (
+        kind === "people" && (
           <Section title="Счета">
             <div className="form-stack">
               {linkedInvoices(data, id).map((i) => (
@@ -1137,7 +844,6 @@ export function LiveObjectDetail({
           </Section>
         )}
       <DeskTools
-        attachmentsRef={attachmentsRef}
         kind={kind}
         id={id}
         data={data}
@@ -1145,12 +851,10 @@ export function LiveObjectDetail({
         notify={notify}
       />
       {data.capabilities.history &&
-        ["people", "requests"].includes(kind) && (
+        kind === "people" && (
           <History
             data={data}
-            type={
-              { people: "person", requests: "request", orders: "order" }[kind]
-            }
+            type="person"
             id={id}
             updatedAt={data.loadedAt}
           />
