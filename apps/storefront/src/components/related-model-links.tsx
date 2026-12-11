@@ -4,6 +4,70 @@ type ModelLinkGroup = { title: string; links: { label: string; href: string }[] 
 
 // Editorial links supplement the catalogue; they do not alter its product pool or filters.
 const groupsByPath: Record<string, ModelLinkGroup[]> = {
+  "/catalog/shkafy": [
+    {
+      "title": "Стеллажи для книг и хранения",
+      "links": [
+        {
+          "label": "Широкий стеллаж Кантри",
+          "href": "/product/co-62-1"
+        },
+        {
+          "label": "Узкий стеллаж Кантри с ящиком",
+          "href": "/product/co-62-3"
+        },
+        {
+          "label": "Стеллаж для книг Оливер",
+          "href": "/product/ol-62-1"
+        },
+        {
+          "label": "Стеллаж для книг Прованс",
+          "href": "/product/pv-62-1"
+        }
+      ]
+    },
+    {
+      "title": "Для модульных шкафов Мончелси",
+      "links": [
+        {
+          "label": "Открытая угловая секция Мончелси (модуль)",
+          "href": "/product/mnm-62-1"
+        }
+      ]
+    }
+  ],
+  "/catalog/komody": [
+    {
+      "title": "Навесные зеркала над комодом",
+      "links": [
+        {
+          "label": "Навесное зеркало Гринвич",
+          "href": "/product/greenwich-gr-09-1-mirror"
+        },
+        {
+          "label": "Навесное зеркало Мончелси",
+          "href": "/product/mnm-09-1"
+        },
+        {
+          "label": "Овальное навесное зеркало Оливер",
+          "href": "/product/ol-08-1-mirror"
+        },
+        {
+          "label": "Навесное зеркало Прованс",
+          "href": "/product/pv-09-1"
+        }
+      ]
+    },
+    {
+      "title": "Настольное зеркало",
+      "links": [
+        {
+          "label": "Настольное зеркало Мончелси",
+          "href": "/product/mnm-09-3"
+        }
+      ]
+    }
+  ],
   "/catalog/krovati": [
     {
       "title": "Диваны со спальным местом",
