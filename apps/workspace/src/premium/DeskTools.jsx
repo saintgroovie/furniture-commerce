@@ -10,6 +10,7 @@ import {
   Badge,
 } from "./ui.jsx";
 import { liveFetch } from "./storage.js";
+import { History } from "./History.jsx";
 import { StaffOptions } from "./Team.jsx";
 import { date, TODAY } from "./model.mjs";
 
@@ -496,4 +497,23 @@ export function DeskTools({ kind, id, data, refresh, notify, attachmentsRef }) {
       </div>
     </div>
   );
+}
+
+export function RecordActivity({ kind, id, data, refresh, notify }) {
+  const type = kind === "orders" ? "order" : "request";
+  const props = { type, id, data, refresh, notify };
+  const reminders = data.reminders.filter((r) => r.objectType === type && r.objectId === id && r.status === "open");
+  const [active, setActive] = useState(() => reminders.length ? "next" : "");
+  const sections = [
+    ["files", "Файлы", <Attachments {...props} />],
+    ["next", reminders.length ? `Напоминания · ${reminders.length}` : "Напоминания", <Reminders {...props} />],
+    ...(data.capabilities.history ? [["history", "История", <History data={data} type={type} id={id} updatedAt={data.loadedAt} />]] : []),
+  ];
+  return <section className="record-activity" aria-label="Работа с карточкой">
+    <div className="activity-switch">
+      {sections.map(([key, label]) => <button key={key} type="button" aria-expanded={active === key} aria-controls={`record-panel-${key}`}
+        onClick={() => setActive(active === key ? "" : key)}>{label}</button>)}
+    </div>
+    {sections.map(([key, , panel]) => <div key={key} id={`record-panel-${key}`} hidden={active !== key}>{panel}</div>)}
+  </section>;
 }

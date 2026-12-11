@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Receipt } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowUpRight, CaretLeft, CaretRight, PencilSimple, Receipt } from "@phosphor-icons/react";
 import { mayReadContacts } from "../server/order-contacts.mjs";
 import { requestTime } from "./model.mjs";
 import { linkedInvoices } from "./invoice-input.mjs";
 import { OrderPhone } from "./OrderPhone.jsx";
 import { Badge, Button, Notice, Section } from "./ui.jsx";
 import { Assignment } from "./Team.jsx";
-import { DeskTools } from "./DeskTools.jsx";
-import { History } from "./History.jsx";
+import { RecordActivity } from "./DeskTools.jsx";
 import "./order-detail.css";
+import "./record-density.css";
 
 const statusNames = {
   pending: "Ожидает обработки",
@@ -33,15 +33,39 @@ function money(value, currency) {
   }
 }
 
+const LINES_PER_PAGE = 10;
+
 function OrderLines({ item, financial }) {
   const lines = item.lines || [];
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const longOrder = lines.length > LINES_PER_PAGE;
+  const needle = longOrder ? query.trim().toLocaleLowerCase("ru") : "";
+  const matches = needle ? lines.filter((line) =>
+    [line.name, line.variantTitle === "Default" ? "Базовое исполнение" : line.variantTitle, line.sku]
+      .some((value) => String(value ?? "").toLocaleLowerCase("ru").includes(needle))
+  ) : lines;
+  const lastPage = Math.max(0, Math.ceil(matches.length / LINES_PER_PAGE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const offset = currentPage * LINES_PER_PAGE;
   return (
     <Section
       className="order-card order-products"
       title="Состав заказа"
       action={<span className="order-count">{lines.length}</span>}
     >
-      {lines.length ? (
+      {longOrder && (
+        <div className="lines-toolbar">
+          <input type="search" aria-label="Поиск по составу заказа" placeholder="Товар, вариант или артикул"
+            value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} />
+          <div className="lines-paging">
+            <span aria-live="polite">{matches.length ? `${offset + 1}–${Math.min(offset + LINES_PER_PAGE, matches.length)} из ${matches.length}` : "Найдено: 0"}</span>
+            <button type="button" aria-label="Предыдущие позиции" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}><CaretLeft size={17} /></button>
+            <button type="button" aria-label="Следующие позиции" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}><CaretRight size={17} /></button>
+          </div>
+        </div>
+      )}
+      {matches.length ? (
         <table className="order-products-table">
           <thead>
             <tr>
@@ -51,8 +75,8 @@ function OrderLines({ item, financial }) {
             </tr>
           </thead>
           <tbody>
-            {lines.map((line, i) => (
-              <tr key={line.id || i}>
+            {matches.slice(offset, offset + LINES_PER_PAGE).map((line, i) => (
+              <tr key={line.id || offset + i}>
                 <th scope="row">
                   <strong>{line.name}</strong>
                   {line.variantTitle && line.variantTitle !== line.name && (
@@ -71,7 +95,7 @@ function OrderLines({ item, financial }) {
           </tbody>
         </table>
       ) : (
-        <p className="muted">Состав заказа не передан.</p>
+        <p className="muted">{lines.length ? "Позиции не найдены." : "Состав заказа не передан."}</p>
       )}
     </Section>
   );
@@ -161,6 +185,9 @@ function Customer({ item, person, go }) {
 }
 
 export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
+  const [editingOwner, setEditingOwner] = useState(false);
+  const ownerName = item.assignmentKnown === false ? "Нет данных" : item.assignee || "Не назначен";
+  const company = data.companies.find((row) => row.id === item.companyId);
   const showContact = mayReadContacts(data.access);
   const financial = data.access?.financial !== false;
   const canOpenInvoices =
@@ -186,7 +213,7 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
       notes.findIndex(([, other]) => other.trim() === text.trim()) === index,
   );
   return (
-    <article className="standard-page order-detail">
+    <article className="standard-page order-detail record-sheet">
       <button className="order-back text-button" onClick={() => go("orders")}>
         <ArrowLeft size={15} /> Заказы
       </button>
@@ -258,7 +285,27 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
             <dd>{value || "Не указано"}</dd>
           </div>
         ))}
+        <div className="order-assignment-value">
+          <dt>Ответственный</dt>
+          <dd>{data.capabilities.assignments ? (
+            <button type="button" className="inline-link" aria-expanded={editingOwner} aria-controls="order-assignment"
+              aria-label={`Изменить назначение: ${ownerName}`} onClick={() => setEditingOwner(!editingOwner)}>
+              {ownerName} <PencilSimple size={14} aria-hidden="true" />
+            </button>
+          ) : ownerName}</dd>
+          {company && <dd className="order-company">{company.name}</dd>}
+        </div>
       </dl>
+      {data.capabilities.assignments && <div id="order-assignment" hidden={!editingOwner}>
+        <Assignment kind="orders" item={item} data={data} refresh={refresh} notify={notify} />
+      </div>}
+      <RecordActivity
+        kind="orders"
+        id={item.id}
+        data={data}
+        refresh={refresh}
+        notify={notify}
+      />
       <div className="order-columns">
         <div className="order-primary">
           <OrderLines item={item} financial={financial} />
@@ -282,35 +329,8 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
             </Section>
           )}
         </div>
-        <div className="order-side">
+        {(showContact || invoices.length > 0) && <div className="order-side">
           {showContact && <Customer item={item} person={person} go={go} />}
-          <div className="order-card order-owner">
-            {data.capabilities.assignments ? (
-              <details>
-                <summary>
-                  <span>
-                    <small>Ответственный</small>
-                    <strong>{item.assignee || "Не назначен"}</strong>
-                  </span>
-                </summary>
-                <Assignment
-                  kind="orders"
-                  item={item}
-                  data={data}
-                  refresh={refresh}
-                  notify={notify}
-                />
-              </details>
-            ) : (
-              <Assignment
-                kind="orders"
-                item={item}
-                data={data}
-                refresh={refresh}
-                notify={notify}
-              />
-            )}
-          </div>
           {invoices.length > 0 && (
             <Section className="order-card" title="Привязанные счета">
               <div className="form-stack">
@@ -327,23 +347,8 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
               </div>
             </Section>
           )}
-        </div>
+        </div>}
       </div>
-      <DeskTools
-        kind="orders"
-        id={item.id}
-        data={data}
-        refresh={refresh}
-        notify={notify}
-      />
-      {data.capabilities.history && (
-        <History
-          data={data}
-          type="order"
-          id={item.id}
-          updatedAt={data.loadedAt}
-        />
-      )}
       {String(item.displayId) !== item.id && (
         <details className="order-system">
           <summary>Служебный ID</summary>
