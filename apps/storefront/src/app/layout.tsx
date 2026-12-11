@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import Link from "next/link"
+import { LegacyRu4Boundary } from "@/components/legacy-ru4-recovery"
 import { cookies, headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { getProduct, NOT_FOUND } from "@/lib/api/products"
@@ -270,7 +271,7 @@ export default async function RootLayout({
           <MobileNav />
         </SiteHeader>
         <main id="main-content" className="container page-section" tabIndex={-1}>
-          {children}
+          <LegacyRu4Boundary>{children}</LegacyRu4Boundary>
         </main>
         <SiteFooter year={new Date().getFullYear()} />
         </RouteVeilProvider>
