@@ -1,3 +1,4 @@
+import { RelatedModelLinks } from "@/components/related-model-links"
 import { CategoryLinks } from "@/components/category-links"
 import Link from "next/link"
 import type { Metadata } from "next"
@@ -123,6 +124,7 @@ export default async function KidsCatalogPage({
           emptyFilteredBody: kidsCatalogCopy.emptyBody,
         }}
       />
+      <RelatedModelLinks path="/kids/catalog" />
     </div>
   )
 }

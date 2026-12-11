@@ -1,3 +1,4 @@
+import { RelatedModelLinks } from "@/components/related-model-links"
 import Link from "next/link"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -41,6 +42,7 @@ export async function CategoryPageView({ scope, props }: { scope: CategoryScope;
       {entries.length ? <ul className="product-grid catalog-product-grid">{entries.map((entry, index) => <li key={String(entry.product.id)}><ProductCard product={entry.product as never} displayGroup={entry.displayGroup} {...catalogCardAtfFlags(index)} /></li>)}</ul>
         : <div className="status-message"><p>{products.length ? "По выбранным фильтрам товаров не найдено" : "В этой категории пока нет товаров"}</p><Link href={page.path}>Сбросить фильтры</Link></div>}
     </CatalogFilterControls></div>
+    <RelatedModelLinks path={page.path} />
     <nav aria-label="Информация о выборе" className="nav-links">{page.internal_links.map(href => <Link key={href} href={href}>{href === "/contacts" ? "Контакты" : href === "/delivery" ? "Доставка" : href === "/about/materials" ? "Материалы" : "Каталог"}</Link>)}</nav>
   </div>
 }
