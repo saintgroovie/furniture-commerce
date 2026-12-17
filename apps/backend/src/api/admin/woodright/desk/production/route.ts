@@ -1,4 +1,7 @@
+import { saleViews } from "../../../../../lib/woodright-desk/sales";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { productionOrderLine } from "../../../../../lib/woodright-desk/order-specification";
+import { orderRevisionViews } from "../../../../../lib/woodright-desk/order-revisions";
 import {
   deskContext,
   deskFailure,
@@ -35,18 +38,31 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
             "created_at",
             "status",
             "is_draft_order",
+            "currency_code",
             "metadata",
             "items.id",
             "items.title",
             "items.quantity",
+            "items.detail.quantity",
             "items.variant_title",
             "items.variant_sku",
+            // Financial facts are read only to invalidate changed confirmations.
+            // productionOrderLine emits a closed technical-only DTO below.
+            "items.product_id",
+            "items.variant_id",
+            "items.unit_price",
+            "items.metadata",
           ],
           filters: { id: orderIds },
         })
       ).data;
-      orders = orders.map(({ metadata, ...order }) => ({
+      const sales = await saleViews(sql, "production", orders);
+      const revisions = await orderRevisionViews(sql, "production", orders);
+      orders = orders.map(({ metadata, items, currency_code, ...order }) => ({
         ...order,
+        sale: sales.get(order.id) || null,
+        revision: revisions.get(order.id) || null,
+        items: (items || []).map((item: any) => productionOrderLine({ ...item, quantity: item.detail?.quantity ?? item.quantity }, metadata?.woodright_os?.notes, currency_code)),
         metadata: {
           woodright_os: {
             request_id: metadata?.woodright_os?.request_id || null,

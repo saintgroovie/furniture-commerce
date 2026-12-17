@@ -1,6 +1,8 @@
+import { executeSale } from "../../../../../lib/woodright-desk/sales";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { createOrderFromRequest } from "../../../../../lib/woodright-desk/orders";
 import { orderPorts } from "../../../../../lib/woodright-desk/orders-runtime";
+import { executeOrderRevision } from "../../../../../lib/woodright-desk/order-revisions";
 import { executeDeskCommand } from "../../../../../lib/woodright-desk/commands";
 import {
   deskContext,
@@ -20,7 +22,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   try {
     const { sql, actorId, access } = await deskContext(req);
     const command = (req.body ?? {}) as Record<string, any>;
+    const revisionCommand = ["order.revision.propose", "order.revision.approve", "order.revision.discard"].includes(command.type);
     const result = await sql.transaction(async (trx) => {
+      // Bound the fresh authorization row lock as well as later replay/domain locks.
+      if (revisionCommand || command.type === "order.sale") await trx.raw("set local lock_timeout = '3s'");
       const user = (
         await trx.raw(
           'select * from "user" where id = ? and deleted_at is null for share',
@@ -34,7 +39,11 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       )
         command.visibility =
           currentAccess.role === "production" ? "assigned" : "business";
+      if (command.type === "order.sale")
+        return executeSale(trx, currentAccess, command);
       await authorizeDeskCommand(trx, currentAccess, command);
+      if (revisionCommand)
+        return executeOrderRevision(trx, currentAccess, command, orderPorts(req.scope, trx).products);
       if (command.type === "order.create") {
         return createOrderFromRequest(
           trx,
