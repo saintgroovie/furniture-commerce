@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CaretLeft, CaretRight, PencilSimple, Receipt } from "@phosphor-icons/react";
 import { mayReadContacts } from "../server/order-contacts.mjs";
 import { requestTime } from "./model.mjs";
@@ -7,6 +7,8 @@ import { OrderPhone } from "./OrderPhone.jsx";
 import { Badge, Button, Notice, Section } from "./ui.jsx";
 import { Assignment } from "./Team.jsx";
 import { RecordActivity } from "./DeskTools.jsx";
+import { SalePanel } from "./SalePanel.jsx";
+import { OrderRevisions } from "./OrderRevisions.jsx";
 import "./order-detail.css";
 import "./record-density.css";
 
@@ -35,8 +37,7 @@ function money(value, currency) {
 
 const LINES_PER_PAGE = 10;
 
-function OrderLines({ item, financial }) {
-  const lines = item.lines || [];
+function OrderLines({ lines = [], currency, financial, title = "Состав заказа" }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const longOrder = lines.length > LINES_PER_PAGE;
@@ -51,7 +52,7 @@ function OrderLines({ item, financial }) {
   return (
     <Section
       className="order-card order-products"
-      title="Состав заказа"
+      title={title}
       action={<span className="order-count">{lines.length}</span>}
     >
       {longOrder && (
@@ -87,9 +88,18 @@ function OrderLines({ item, financial }) {
                     </span>
                   )}
                   {line.sku && <small>Артикул {line.sku}</small>}
+                  {line.specificationStatus && (
+                    <small>{line.specificationStatus === "confirmed" ? "Спецификация согласована" : "Перед изготовлением подтвердите спецификацию"}</small>
+                  )}
+                  {Object.entries(line.specification || {}).map(([field, value]) => (
+                    <small className="preserve-lines" key={field}>
+                      {{ dimensions: "Размеры", finish: "Отделка и материалы", configuration: "Комплектация" }[field]}: {value}
+                    </small>
+                  ))}
+                  {financial && line.quoteReference && <small>Расчёт: {line.quoteReference}</small>}
                 </th>
                 <td>{line.qty}</td>
-                {financial && <td>{money(line.price, item.currency)}</td>}
+                {financial && <td>{money(line.price, currency)}</td>}
               </tr>
             ))}
           </tbody>
@@ -185,11 +195,13 @@ function Customer({ item, person, go }) {
 }
 
 export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
+  const orderContents = useRef(null);
   const [editingOwner, setEditingOwner] = useState(false);
   const ownerName = item.assignmentKnown === false ? "Нет данных" : item.assignee || "Не назначен";
   const company = data.companies.find((row) => row.id === item.companyId);
   const showContact = mayReadContacts(data.access);
-  const financial = data.access?.financial !== false;
+  const financial = data.access?.financial === true;
+  const approved = item.revision?.approved;
   const canOpenInvoices =
     !data.access || data.access.pages.includes("invoices");
   const invoices = canOpenInvoices && data.capabilities.documents
@@ -205,7 +217,7 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
   const linkedRequest = data.requests.find((r) => r.id === item.requestId);
   const notes = [
     ["Комментарий", item.comment],
-    ["Спецификация", item.notes],
+    ["Спецификация", approved ? null : item.notes],
     ["Заметка производства", item.note],
   ].filter(([, text]) => text?.trim());
   const distinctNotes = notes.filter(
@@ -242,7 +254,7 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
         </div>
         {financial && (
           <div className="order-amount">
-            <small>Сумма заказа</small>
+            <small>{approved ? "Исходная сумма Medusa" : "Сумма заказа"}</small>
             <strong>
               {item.totalMinor == null
                 ? "Не передана"
@@ -300,6 +312,14 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
         <Assignment kind="orders" item={item} data={data} refresh={refresh} notify={notify} />
       </div>}
       <RecordActivity
+        saleSection={item.sale && {
+          label: data.access?.role === "production" ? "Производство" : "Продажа",
+          focusOrder: () => orderContents.current?.focus(),
+          render: (showOrder) => (
+            <SalePanel key={JSON.stringify([item.id, item.sale.version, item.sale.sourceHash])}
+              item={item} data={data} refresh={refresh} notify={notify} openPanel={openPanel} showOrder={showOrder} />
+          ),
+        }}
         kind="orders"
         id={item.id}
         data={data}
@@ -307,8 +327,20 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
         notify={notify}
       />
       <div className="order-columns">
-        <div className="order-primary">
-          <OrderLines item={item} financial={financial} />
+        <div className="order-primary" ref={orderContents} tabIndex={-1} role="region" aria-label="Состав и условия заказа">
+          {!approved && <OrderLines lines={item.lines} currency={item.currency} financial={financial} />}
+          {item.revision?.installed && (
+            <OrderRevisions key={JSON.stringify([item.id, item.revision.version])} item={item} data={data}
+              openPanel={openPanel} refresh={refresh} notify={notify}
+              renderLines={(snapshot) => <OrderLines lines={snapshot.lines} currency="RUB" financial={financial} />} />
+          )}
+          {approved && financial && (
+            <details className="order-system">
+              <summary>Исходный состав Medusa</summary>
+              <OrderLines title="Исходные позиции" lines={item.lines} currency={item.currency} financial />
+              {item.notes && <p className="preserve-lines">{item.notes}</p>}
+            </details>
+          )}
           {(distinctNotes.length > 0 || item.estimate) && (
             <Section
               className="order-card order-notes"

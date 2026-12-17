@@ -1,3 +1,5 @@
+import {Incoming} from "./OralOrder.jsx";
+import {dueSales,SaleQueue} from "./SaleQueue.jsx";
 import React from "react";
 import { Button, Section, PageHeading, Empty, Badge } from "./ui.jsx";
 export const ROLE_LABELS = {
@@ -59,7 +61,7 @@ export function RoleHome({ data, go, openPanel }) {
     <div className="standard-page">
       <PageHeading
         title={journey.title}
-        description={journey.note}
+        description={data.access.role === "accountant" && data.capabilities.sales ? "Оплаты отмечаются вручную в журнале OS. Обмен с 1С отключён." : journey.note}
         action={
           data.capabilities.crmCreate ? (
             <Button
@@ -70,6 +72,8 @@ export function RoleHome({ data, go, openPanel }) {
           ) : null
         }
       />
+      <Incoming data={data} go={go}/>
+      <SaleQueue collections={dueSales(data)} go={go} />
       <Section title="Рабочий путь">
         <div className="role-journey">
           {journey.steps.map(([page, label], index) => (

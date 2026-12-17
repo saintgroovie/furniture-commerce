@@ -507,6 +507,11 @@ export function LivePanel({ panel, data, onClose, refresh, go, notify }) {
         notify={notify}
       />
     );
+  if (data.capabilities.orderRevisions && panel.type === "orderRevision") {
+    const order = data.orders.find((row) => row.id === panel.id);
+    if (!order) return null;
+    return <OrderCreate key={order.id} data={data} revisionOrder={order} onClose={onClose} refresh={refresh} go={go} notify={notify} />;
+  }
   if (data.capabilities.catalogEdit && panel.type === "productEditor")
     return (
       <ProductEditor

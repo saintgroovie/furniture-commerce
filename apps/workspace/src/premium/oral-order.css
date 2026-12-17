@@ -1,0 +1,110 @@
+.oral-block {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.oral-block h2,
+.oral-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.oral-block h2 {
+  font-size: 16px;
+}
+.oral-block h2 svg {
+  color: #94742a;
+  font-size: 20px;
+}
+.oral-block h3,
+.oral-block details {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+  font-size: 14px;
+}
+.oral-block summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.oral-block details[open] summary {
+  margin-bottom: 12px;
+}
+.oral-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.oral-block textarea {
+  min-height: 64px;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font-size: 13px;
+}
+.oral-block input[type="checkbox"] {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  vertical-align: middle;
+  accent-color: var(--ink);
+}
+.oral-block .sc-choice,
+.oral-block .sc-note,
+.oral-block > .btn {
+  margin: 0;
+}
+.oral-block p,
+.oral-notes p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oral-notes p {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 5px;
+}
+.oral-block .sc-choice {
+  flex-wrap: wrap;
+}
+.oral-block .sc-choice button {
+  flex: auto;
+  justify-content: center;
+}
+.oral-block .sc-choice [aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+@container wr-order (max-width:580px) {
+  .oral-pair {
+    grid-template-columns: 1fr;
+  }
+  .oral-block textarea {
+    font-size: 16px;
+  }
+}
+.oral-form {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  align-items: start;
+  min-width: 0;
+  gap: 20px;
+}
+.oral-form :is(select, input, textarea, .field) {
+  min-width: 0;
+  max-width: 100%;
+}
+.oral-form summary {
+  overflow-wrap: anywhere;
+}
+@container wr-order (max-width: 970px) {
+  .oral-form {
+    gap: 14px;
+  }
+}
+@container wr-order (max-width: 795px) {
+  .oral-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

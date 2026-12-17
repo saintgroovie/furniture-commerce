@@ -214,7 +214,7 @@ export async function authorizeDeskCommand(
   const type = command?.type;
   const caps = roleCapabilities(access.role);
   const allowed =
-    type === "order.create"
+    ["order.create", "order.revision.propose", "order.revision.approve", "order.revision.discard"].includes(type)
       ? caps.orderCreate
       : type === "invoice.register"
       ? caps.invoiceRegister

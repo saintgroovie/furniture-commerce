@@ -53,6 +53,45 @@ const requestLabels = {
   in_production: "В производстве",
   completed: "Завершено",
 };
+const orderLine = (l) => ({
+        id: l.id,
+        name: text(l.title) || text(l.product_title) || "Позиция",
+        variantId: text(l.variant_id),
+        variantTitle: l.metadata?.woodright_quote_origin ? `Индивидуальное исполнение · основа: ${text(l.metadata.woodright_quote_origin.variant_title)}` : text(l.variant_title),
+        sku: text(l.metadata?.woodright_quote_origin?.variant_sku) || text(l.variant_sku),
+        quoteReference: text(l.metadata?.woodright_quote_origin?.reference),
+        specification: l.specification && typeof l.specification === "object"
+          ? Object.fromEntries(["dimensions", "finish", "configuration"]
+              .filter((key) => text(l.specification[key]).trim())
+              .map((key) => [key, text(l.specification[key])]))
+          : null,
+        specificationStatus: ["confirmed", "needs_confirmation"].includes(l.specification_status)
+          ? l.specification_status : null,
+        qty: Number(l.quantity),
+        price: l.unit_price == null ? "" : String(l.unit_price),
+});
+function technicalSale(sale) {
+  if (!sale) return null;
+  const brief = sale.workshop;
+  return {
+    active: sale.active === true, version: sale.version, cluster: text(sale.cluster),
+    changed: sale.changed === true, blocked: sale.blocked ? "Требуется сверка заказа" : "",
+    ...(brief && { workshop: {
+      lines: array(brief.lines).map(({ id, custom, color, painting, comment }) => ({ id, custom, color, painting, comment })),
+      ready: text(brief.ready), deliveryDate: text(brief.deliveryDate), shipment: text(brief.shipment), notes: text(brief.notes),
+    } }),
+  };
+}
+const orderRevision = (r, technical = false) => r ? ({
+  id: text(r.id), number: r.number, notes: text(r.notes), hash: technical ? "" : text(r.hash),
+  reason: technical ? "" : text(r.reason), approvedAt: technical ? "" : text(r.approvedAt),
+  createdBy: technical ? "" : text(r.createdBy), approvedBy: technical ? "" : text(r.approvedBy),
+  inputLines: technical ? [] : array(r.lines),
+  lines: array(r.items).map((line) => technical ? orderLine({
+    id: line.id, title: line.title, quantity: line.quantity, variant_title: line.variant_title, variant_sku: line.variant_sku,
+    specification: line.specification, specification_status: line.specification_status,
+  }) : orderLine(line)),
+}) : null;
 export function projectLive(
   sources,
   session,
@@ -75,6 +114,9 @@ export function projectLive(
     updatedAt: text(p.updated_at),
   }));
   const leads = new Map(people.map((p) => [p.id, p]));
+  const role = features.access?.role;
+  const technical = role === "production";
+  const business = ["seller", "director", "god", "accountant"].includes(role);
   const contacts = orderContacts(features.access, sourceStates.shipping?.ok ? sources.shipping?.orders : []);
   const requests = array(sources.requests?.bespoke_requests).map((r) => ({
     id: text(r.id),
@@ -162,15 +204,14 @@ export function projectLive(
       next: "",
       note: text(process?.internal_note),
       history: [],
-      lines: array(o.items).map((l) => ({
-        id: l.id,
-        name: text(l.title) || text(l.product_title) || "Позиция",
-        variantId: text(l.variant_id),
-        variantTitle: text(l.variant_title),
-        sku: text(l.variant_sku),
-        qty: Number(l.quantity),
-        price: l.unit_price == null ? "" : String(l.unit_price),
-      })),
+      sale: features.sales === true && technical ? technicalSale(o.sale) : features.sales === true && business ? o.sale || null : null,
+      revision: (business || technical) && o.revision ? {
+        installed: o.revision.installed === true, version: o.revision.version ?? 0,
+        pendingChange: o.revision.pendingChange === true || Boolean(o.revision.pending),
+        manualHold: business ? text(o.revision.manualHold) : "",
+        approved: orderRevision(o.revision.approved, technical), pending: business ? orderRevision(o.revision.pending) : null,
+      } : null,
+      lines: array(o.items).map(orderLine),
     };
   });
   const files = [];
@@ -373,6 +414,11 @@ export function projectLive(
         sourceStates.products?.ok === true &&
         sourceStates.requests?.ok === true &&
         sourceStates.orders?.ok === true,
+      sales: (business || technical) && features.contract === "woodright-desk-v1" && features.writesEnabled === true && features.sales === true,
+      orderRevisions:
+        features.contract === "woodright-desk-v1" && features.writesEnabled === true &&
+        features.orderRevisions === true && sourceStates.orders?.ok === true &&
+        sourceStates.products?.ok === true && ["seller", "director", "god"].includes(features.access?.role),
       catalogEdit:
         features.access?.role === "god" &&
         features.writesEnabled === true &&

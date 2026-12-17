@@ -3,7 +3,7 @@ import { Button, Drawer, Field, FormError, Notice, Section } from "./ui.jsx";
 import { useDeskCommand } from "./DeskTools.jsx";
 import { toMinor } from "./model.mjs";
 import { liveFetch } from "./storage.js";
-import { changeOrderLine, invalidateOrderQuotes } from "./order-input.mjs";
+import { changeOrderLine, invalidateOrderQuotes, orderLineSpecification, quoteLinePayload, revisionFormLines } from "./order-input.mjs";
 
 const emptyLine = () => ({
   key: crypto.randomUUID(),
@@ -12,6 +12,11 @@ const emptyLine = () => ({
   quantity: "1",
   price: "",
   quoteConfirmed: false,
+  dimensions: "",
+  finish: "",
+  configuration: "",
+  customQuote: false,
+  quoteReference: "",
 });
 const rub = (amount) =>
   new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" }).format(
@@ -23,14 +28,21 @@ const available = (p) =>
 export function OrderCreate({
   data,
   initialRequest,
+  revisionOrder,
   onClose,
   refresh,
   go,
   notify,
 }) {
-  const [requestId, setRequestId] = useState(initialRequest || "");
-  const [lines, setLines] = useState(() => [emptyLine()]);
-  const [notes, setNotes] = useState("");
+  const [requestId, setRequestId] = useState(revisionOrder?.requestId || initialRequest || "");
+  const seed = revisionOrder?.revision?.pending || revisionOrder?.revision?.approved;
+  const [lines, setLines] = useState(() => {
+    const prior = seed?.inputLines || revisionOrder?.creationInput?.lines;
+    return prior?.length ? revisionFormLines(prior) : [emptyLine()];
+  });
+  const [notes, setNotes] = useState(seed?.notes || revisionOrder?.notes || "");
+  const [reason, setReason] = useState("");
+  const [expectedVersion] = useState(revisionOrder?.revision?.version ?? 0);
   const [catalog, setCatalog] = useState(null),
     [catalogError, setCatalogError] = useState(""),
     [catalogRevision, setCatalogRevision] = useState(0);
@@ -61,7 +73,7 @@ export function OrderCreate({
     [created, setCreated] = useState(null);
   const send = useDeskCommand();
   const request = data.requests.find((r) => r.id === requestId);
-  const existing = data.orders.find((o) => o.requestId === requestId);
+  const existing = revisionOrder ? null : data.orders.find((o) => o.requestId === requestId);
   const products = (catalog || []).filter(available);
   const patch = (key, change) =>
     setLines((rows) =>
@@ -73,8 +85,9 @@ export function OrderCreate({
       ?.variants.find((v) => v.id === l.variantId);
   const bespoke = (l) =>
     products.find((p) => p.id === l.productId)?.type === "BESPOKE";
+  const quoted = (l) => bespoke(l) || l.customQuote;
   const amount = (l) => {
-    if (!bespoke(l)) return variantFor(l)?.rub_price?.amount;
+    if (!quoted(l)) return variantFor(l)?.rub_price?.amount;
     try {
       return toMinor(l.price) / 100;
     } catch {
@@ -86,7 +99,9 @@ export function OrderCreate({
     lines.every(
       (l) =>
         Number(amount(l)) > 0 &&
-        (!bespoke(l) || (l.quoteConfirmed && notes.trim())) &&
+        (!quoted(l) || (l.quoteConfirmed && notes.trim())) &&
+        (!l.customQuote || (variantFor(l) && l.quoteReference.trim() &&
+          Object.keys(orderLineSpecification(l)).length > 0)) &&
         /^\d+$/.test(l.quantity) &&
         Number(l.quantity) > 0 &&
         Number(l.quantity) <= 10000,
@@ -101,20 +116,18 @@ export function OrderCreate({
     await refresh();
     go("orders", id);
     onClose();
-    notify("Заказ сохранён в Medusa");
+    notify(revisionOrder ? "Предложение редакции сохранено; требуется подтверждение" : "Заказ сохранён в Medusa");
   }
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      if (!request || !valid)
+      if ((!revisionOrder && !request) || !valid || (revisionOrder && !reason.trim()))
         throw Error("Выберите обращение, варианты и количество");
-      const result = await send({
-        type: "order.create",
-        order: {
+      const order = {
           requestId,
-          expectedUpdatedAt: request.updatedAt,
+          expectedUpdatedAt: request?.updatedAt,
           notes,
           lines: lines.map((l) => ({
             productId: l.productId,
@@ -122,10 +135,15 @@ export function OrderCreate({
             quantity: Number(l.quantity),
             unitPriceMinor: Math.round(Number(amount(l)) * 100),
             quoteConfirmed: l.quoteConfirmed,
+            ...(quoted(l) ? orderLineSpecification(l) : {}),
+            ...quoteLinePayload(l),
           })),
-        },
-      });
-      const id = result.result.order.id;
+      };
+      const result = await send(revisionOrder ? {
+        type: "order.revision.propose", orderId: revisionOrder.id,
+        expectedVersion, notes, lines: order.lines, reason,
+      } : { type: "order.create", order });
+      const id = revisionOrder?.id || result.result.order.id;
       setCreated(id);
       await openOrder(id);
     } catch (e) {
@@ -152,7 +170,7 @@ export function OrderCreate({
   }
   return (
     <Drawer
-      title="Заказ из обращения"
+      title={revisionOrder ? "Предложить редакцию заказа" : "Заказ из обращения"}
       kicker="Продажи"
       wide
       dirty={
@@ -192,7 +210,7 @@ export function OrderCreate({
             disabled={busy || (!existing && catalog === null)}
             className="order-form-fields"
           >
-            <Field label="Обращение">
+            {!revisionOrder && <Field label="Обращение">
               <select
                 required
                 value={requestId}
@@ -209,7 +227,7 @@ export function OrderCreate({
                   </option>
                 ))}
               </select>
-            </Field>
+            </Field>}
             {existing ? (
               <Notice>
                 <p>У этого обращения уже есть заказ.</p>
@@ -238,10 +256,10 @@ export function OrderCreate({
             ) : (
               <>
                 <Notice>
-                  Сохраняется черновик заказа. Компания и ответственный
+                  {revisionOrder ? "Сохраняется отдельное предложение редакции. Прежний состав и счета сохраняются. Передача новых условий производству потребует отдельного подтверждения сохранённой версии." : <>Сохраняется черновик заказа. Компания и ответственный
                   переносятся из обращения; их можно изменить в карточке заказа.
                   Оплата, доставка и резервирование этим действием не
-                  подтверждаются.
+                  подтверждаются.</>}
                 </Notice>
                 {request && (
                   <p className="muted">
@@ -255,7 +273,10 @@ export function OrderCreate({
                   Для каталожных изделий берётся базовая цена в рублях без
                   персональных скидок и условий по количеству. Для изделий «По
                   проекту» укажите согласованную цену в позиции, а техническую
-                  спецификацию для производства - ниже.
+                  спецификацию для производства - отдельно в каждой позиции.
+                  Общие примечания относятся ко всему заказу. Изменение
+                  параметров, количества, цены или общего примечания сбрасывает
+                  подтверждение; проверьте их перед сохранением.
                 </Notice>
                 {lines.map((l, i) => (
                   <Section key={l.key} title={`Позиция ${i + 1}`}>
@@ -279,6 +300,22 @@ export function OrderCreate({
                           ))}
                         </select>
                       </Field>
+                      {l.productId && !bespoke(l) && (
+                        <label>
+                          <input type="checkbox" checked={l.customQuote}
+                            onChange={(e) => patch(l.key, { customQuote: e.target.checked, price: "" })} />{" "}
+                          Индивидуальный расчёт по этому товару
+                        </label>
+                      )}
+                      {l.customQuote && (
+                        <>
+                          <Notice>Отдельная позиция по согласованному расчёту. Цена каталога, вариант и остатки не меняются.</Notice>
+                          <Field label="Ссылка или номер согласованного расчёта">
+                            <input required maxLength={500} value={l.quoteReference}
+                              onChange={(e) => patch(l.key, { quoteReference: e.target.value })} />
+                          </Field>
+                        </>
+                      )}
                       <Field label="Вариант / исполнение">
                         <select
                           required={!bespoke(l)}
@@ -301,7 +338,7 @@ export function OrderCreate({
                               key={v.id}
                               value={v.id}
                               disabled={
-                                !bespoke(l) &&
+                                !quoted(l) &&
                                 !(Number(v.rub_price?.amount) > 0)
                               }
                             >
@@ -316,8 +353,37 @@ export function OrderCreate({
                           ))}
                         </select>
                       </Field>
-                      {bespoke(l) && (
+                      {quoted(l) && (
                         <>
+                          <Field label="Размеры этой позиции">
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              value={l.dimensions}
+                              onChange={(e) => patch(l.key, { dimensions: e.target.value })}
+                            />
+                          </Field>
+                          <Field label="Отделка и материалы этой позиции">
+                            <textarea
+                              rows={3}
+                              maxLength={2000}
+                              value={l.finish}
+                              onChange={(e) => patch(l.key, { finish: e.target.value })}
+                            />
+                          </Field>
+                          <Field label="Комплектация этой позиции">
+                            <textarea
+                              rows={3}
+                              maxLength={2000}
+                              value={l.configuration}
+                              onChange={(e) => patch(l.key, { configuration: e.target.value })}
+                            />
+                          </Field>
+                          <p className="muted small">
+                            Укажите согласованные параметры и единицы измерения.
+                            Эти поля не рассчитывают цену. Оставьте поле пустым,
+                            если отдельные условия по нему не согласовывались.
+                          </p>
                           <Field label="Согласованная цена за единицу, ₽">
                             <input
                               required
@@ -343,6 +409,12 @@ export function OrderCreate({
                             />{" "}
                             Цена и спецификация согласованы с клиентом
                           </label>
+                          {!l.quoteConfirmed && (
+                            <p className="muted small" role="status">
+                              Позиция не подтверждена. Сверьте параметры и цену
+                              с клиентом перед созданием заказа.
+                            </p>
+                          )}
                         </>
                       )}
                       <Field label="Количество">
@@ -386,7 +458,7 @@ export function OrderCreate({
                 >
                   Добавить позицию
                 </Button>
-                <Field label="Спецификация и примечание для производства">
+                <Field label="Общая спецификация и примечание для производства">
                   <textarea
                     rows={4}
                     maxLength={10000}
@@ -397,6 +469,9 @@ export function OrderCreate({
                     }}
                   />
                 </Field>
+                {revisionOrder && <Field label="Причина изменения">
+                  <textarea required maxLength={2000} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </Field>}
                 <p>
                   <b>
                     Состав на сумму:{" "}
@@ -419,8 +494,8 @@ export function OrderCreate({
           </fieldset>
           <FormError>{error}</FormError>
           {!existing && (
-            <Button type="submit" disabled={busy || !request || !valid}>
-              {busy ? "Сохраняем…" : "Создать черновик заказа"}
+            <Button type="submit" disabled={busy || (!revisionOrder && !request) || !valid || (revisionOrder && !reason.trim())}>
+              {busy ? "Сохраняем…" : revisionOrder ? "Сохранить предложение редакции" : "Создать черновик заказа"}
             </Button>
           )}
         </form>

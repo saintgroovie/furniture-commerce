@@ -25,7 +25,11 @@ export async function POST(request: Request) {
     if (
       [
         "request.update",
+        "order.sale",
         "order.create",
+        "order.revision.propose",
+        "order.revision.approve",
+        "order.revision.discard",
         "request.create",
         "person.create",
         "person.update",
@@ -48,7 +52,9 @@ export async function POST(request: Request) {
         { session },
       );
       const required =
-        command.type === "order.create"
+        command.type === "order.sale" ? "sales" : command.type.startsWith("order.revision.")
+          ? "orderRevisions"
+          : command.type === "order.create"
           ? "orderCreate"
           : command.type === "invoice.register"
             ? "invoiceRegister"

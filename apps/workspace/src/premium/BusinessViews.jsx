@@ -27,6 +27,7 @@ import {
   CalendarBlank,
   FileText,
 } from "@phosphor-icons/react";
+import { dueSales, SaleQueue } from "./SaleQueue.jsx";
 import {
   Button,
   IconButton,
@@ -72,6 +73,7 @@ const tone = (s) =>
         ? "neutral"
         : "attention";
 export function TodayView({ data, go, openPanel, mutate, notify, ...rest }) {
+  const collections = dueSales(data);
   const groups = todayGroups(data),
     first = groups.flatMap((g) => g.items)[0];
   const [selected, setSelected] = useState(first?.id || ""),
@@ -148,6 +150,7 @@ export function TodayView({ data, go, openPanel, mutate, notify, ...rest }) {
             Статус подключений <ArrowUpRight size={14} />
           </button>
         </div>
+        <SaleQueue collections={collections} go={go} />
         {groups.length ? (
           groups.map((g) => (
             <section className={`queue-section ${g.tone}`} key={g.title}>
@@ -215,7 +218,7 @@ export function TodayView({ data, go, openPanel, mutate, notify, ...rest }) {
               )}
             </section>
           ))
-        ) : (
+        ) : collections.length ? null : (
           <Empty
             title="Очередь пуста"
             text="Нет просроченных обращений, напоминаний и вопросов каталога."
@@ -401,6 +404,9 @@ export function ObjectList({ kind, data, go, openPanel }) {
         ["Требует подтверждения", "Подтверждение"],
         ["Изготовление", "В изготовлении"],
         ["Готов к передаче", "Готовы к передаче"],
+        ...(data.access?.financial && data.orders.some(o=>o.sale) ? [
+          ["saleDue","Срок оплаты"],["saleMine","Мои оплаты"],["saleLocal","Только в OS"],["saleWaiting","Для 1С"],["saleCheck","На сверку"]
+        ] : []),
       ],
     },
     products: {
@@ -441,7 +447,12 @@ export function ObjectList({ kind, data, go, openPanel }) {
         (filter === "waiting" && r.status === "quote_sent") ||
         (filter === "done" && r.status === "completed")
       )) ||
-      (filter === "overdue"
+      (filter === "saleDue" ? r.sale?.dueNow && !r.sale.changed && !r.sale.blocked
+        : filter === "saleMine" ? r.sale?.collector && r.sale.collector === data.session.id && r.sale.balance > 0
+        : filter === "saleLocal" ? r.sale?.mode === "local"
+        : filter === "saleWaiting" ? r.sale?.deliveries?.some(d=>!d.cancelled && d.status==="waiting") && !r.sale.changed && !r.sale.blocked
+        : filter === "saleCheck" ? r.sale?.active && (r.sale.changed || r.sale.blocked)
+        : filter === "overdue"
         ? r.due &&
           r.due < TODAY &&
           r.status !== "done" &&
@@ -645,6 +656,8 @@ export function ObjectList({ kind, data, go, openPanel }) {
                   </td>
                   {data.access?.financial !== false && <td data-label="Оплата">
                     <Badge tone={tone(r.payment)}>{r.payment}</Badge>
+                    {r.sale?.active && <small>{r.sale.changed || r.sale.blocked ? "Сверить состав" : r.sale.dueNow ? "Срок оплаты наступил" : r.sale.balance === 0 ? "По журналу OS оплачено" : "Остаток OS " + (r.sale.balance / 100).toLocaleString("ru-RU") + " ₽"}</small>}
+                    {r.sale?.mode === "local" && <small>Только в OS</small>}
                   </td>}
                   <td data-label="Изготовление">
                     <Badge tone={tone(r.stage)}>{r.stage}</Badge>

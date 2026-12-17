@@ -499,12 +499,16 @@ export function DeskTools({ kind, id, data, refresh, notify, attachmentsRef }) {
   );
 }
 
-export function RecordActivity({ kind, id, data, refresh, notify }) {
+export function RecordActivity({ kind, id, data, refresh, notify, saleSection }) {
   const type = kind === "orders" ? "order" : "request";
   const props = { type, id, data, refresh, notify };
   const reminders = data.reminders.filter((r) => r.objectType === type && r.objectId === id && r.status === "open");
   const [active, setActive] = useState(() => reminders.length ? "next" : "");
   const sections = [
+    ...(saleSection ? [["sale", saleSection.label, saleSection.render(() => {
+      setActive("");
+      saleSection.focusOrder();
+    })]] : []),
     ["files", "Файлы", <Attachments {...props} />],
     ["next", reminders.length ? `Напоминания · ${reminders.length}` : "Напоминания", <Reminders {...props} />],
     ...(data.capabilities.history ? [["history", "История", <History data={data} type={type} id={id} updatedAt={data.loadedAt} />]] : []),

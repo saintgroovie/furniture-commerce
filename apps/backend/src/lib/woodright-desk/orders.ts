@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { audit, DeskError, identifier, operation, type Sql } from "./commands";
 import { saveRecord } from "./team";
+import { buildOrderItems } from "./order-lines";
+import { parseQuoteReference } from "./quote-origin";
+import { parseLineSpecification, orderLineIdentity } from "./order-specification";
 
 const fail = (message: string, status = 400) => {
   throw new DeskError(status, "ORDER_INVALID", message);
@@ -38,15 +41,23 @@ export function orderInput(raw: any) {
             "quantity",
             "unitPriceMinor",
             "quoteConfirmed",
+            "specification",
+            "quote",
           ].includes(k),
       )
     )
       fail("Проверьте позицию");
     const productId = identifier(l.productId);
     const variantId = l.variantId ? identifier(l.variantId) : null;
-    const identity = `${productId}:${variantId || ""}`;
+    let specification;
+    try { specification = parseLineSpecification(l.specification); }
+    catch (error) { fail((error as Error).message); }
+    let quote;
+    try { quote = parseQuoteReference(l.quote); }
+    catch (error) { fail((error as Error).message); }
+    const identity = orderLineIdentity(productId, variantId, specification) + (quote ? `:${JSON.stringify(quote)}` : "");
     if (seen.has(identity))
-      fail("Объедините одинаковые варианты в одну позицию");
+      fail("Объедините позиции с одинаковым вариантом и спецификацией");
     seen.add(identity);
     if (
       !Number.isSafeInteger(l.quantity) ||
@@ -63,6 +74,8 @@ export function orderInput(raw: any) {
       quantity: l.quantity,
       unitPriceMinor: l.unitPriceMinor,
       quoteConfirmed: l.quoteConfirmed === true,
+      ...(specification ? { specification } : {}),
+      ...(quote ? { quote } : {}),
     };
   });
   if (
@@ -144,64 +157,7 @@ export async function createOrderFromRequest(
             "Коллега изменил обращение. Обновите данные и сверьте заказ",
             409,
           );
-        const products = await ports.products();
-        const items = input.lines.map((line: any) => {
-          const product = products.find((p) => p.id === line.productId);
-          const variant = product?.variants.find(
-            (v: any) => v.id === line.variantId,
-          );
-          if (!product || product.status !== "published")
-            fail("Выберите опубликованный товар");
-          if (product.classification === "BESPOKE") {
-            if (
-              !line.quoteConfirmed ||
-              !input.notes ||
-              (line.variantId && !variant)
-            )
-              fail(
-                "Подтвердите согласованную цену и опишите спецификацию изделия по проекту",
-              );
-            return {
-              ...(variant
-                ? { variant_id: variant.id }
-                : {
-                    product_id: product.id,
-                    title: product.title,
-                    product_title: product.title,
-                  }),
-              quantity: line.quantity,
-              unit_price: line.unitPriceMinor / 100,
-              requires_shipping: true,
-              is_discountable: false,
-              metadata: {
-                woodright_request_id: input.requestId,
-                agreed_specification: input.notes,
-                quote_confirmed_by: actor,
-              },
-            };
-          }
-          if (
-            !["STANDARD", "CONFIGURABLE"].includes(product.classification) ||
-            !variant
-          )
-            fail("Выберите существующий вариант изделия");
-          const minor = Math.round(Number(variant.rub_price?.amount) * 100);
-          if (
-            !Number.isSafeInteger(minor) ||
-            minor <= 0 ||
-            minor !== line.unitPriceMinor
-          )
-            fail(
-              "Цена варианта изменилась или недоступна. Обновите каталог и сверьте заказ",
-              409,
-            );
-          return {
-            variant_id: line.variantId,
-            quantity: line.quantity,
-            unit_price: minor / 100,
-            is_discountable: false,
-          };
-        });
+        const items = buildOrderItems(input, await ports.products(), actor);
         const person = request.lead_id
           ? (
               await trx.raw(
