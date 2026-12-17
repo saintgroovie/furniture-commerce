@@ -94,6 +94,36 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
           "href": "/product/pv-08-2"
         }
       ]
+    },
+    {
+      "title": "Банкетки для изножья кровати",
+      "links": [
+        {
+          "label": "Большая банкетка Оливер",
+          "href": "/product/ol-55-2"
+        },
+        {
+          "label": "Большая банкетка Прованс",
+          "href": "/product/pv-55-2"
+        }
+      ]
+    },
+    {
+      "title": "Напольные зеркала для спальни",
+      "links": [
+        {
+          "label": "Напольное зеркало Мончелси",
+          "href": "/product/mnm-09-2"
+        },
+        {
+          "label": "Напольное зеркало Оливер",
+          "href": "/product/ol-09-2"
+        },
+        {
+          "label": "Напольное зеркало Прованс",
+          "href": "/product/pv-09-2"
+        }
+      ]
     }
   ],
   "/catalog/stoly": [
@@ -147,6 +177,36 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
         {
           "label": "Детский столик Принцесса Роза",
           "href": "/product/pr-81-1"
+        }
+      ]
+    },
+    {
+      "title": "Стулья для детской",
+      "links": [
+        {
+          "label": "Стул Принцесса Роза",
+          "href": "/product/pr-23-1"
+        },
+        {
+          "label": "Детский стульчик Принцесса Роза с рисунком",
+          "href": "/product/pr-82-1"
+        }
+      ]
+    },
+    {
+      "title": "Стеллажи и этажерки для книг",
+      "links": [
+        {
+          "label": "Стеллаж для книг Принцесса Роза",
+          "href": "/product/pr-62-1"
+        },
+        {
+          "label": "Малая этажерка Принцесса Роза, 3 полки",
+          "href": "/product/pr-68-1"
+        },
+        {
+          "label": "Большая этажерка Принцесса Роза, 6 полок",
+          "href": "/product/pr-68-2"
         }
       ]
     }
