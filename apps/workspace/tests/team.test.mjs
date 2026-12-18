@@ -48,6 +48,7 @@ test("company and employee links come from persisted relations, never matching e
     {},
     {
       contract: "woodright-desk-v1",
+      actor_id: "u1",
       writesEnabled: true,
       companies: true,
       assignments: true,
@@ -59,6 +60,11 @@ test("company and employee links come from persisted relations, never matching e
   assert.equal(d.people[1].companyId, "");
   assert.equal(d.people[1].assigneeId, "");
   assert.equal(d.session.id, "u1");
+  const sameMail = { email: "staff@example.test" };
+  assert.equal(projectLive(sources, sameMail, states, {}, {}).session.id, "");
+  const explicit = projectLive(sources, sameMail, states, {}, { actor_id: "u2" });
+  assert.equal(explicit.session.id, "u2");
+  assert.equal(explicit.people[0].assigneeId, "u1");
   assert.equal(d.capabilities.assignments, true);
 });
 test("an incomplete relation snapshot cannot claim unassigned records or enable assignment", () => {

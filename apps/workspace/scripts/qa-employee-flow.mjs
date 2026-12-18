@@ -35,6 +35,8 @@ export async function verifyEmployeeFlow(config) {
       !upstream.username &&
       !upstream.password,
   );
+  // The new owner-write fixtures are restricted to disposable CI.
+  assert.ok(isolated, "company-scope QA requires an isolated environment");
   assert.ok(ownerEmail && ownerPassword);
   if (uiFile)
     assert.match(
@@ -83,8 +85,16 @@ export async function verifyEmployeeFlow(config) {
   }
   const login = async (email, password) =>
     (await api("/api/live/session", { body: { email, password } })).cookie;
-  const snapshot = async (cookie) =>
-    (await api("/api/live/data", { cookie })).value;
+  const snapshot = async (cookie) => {
+    const data = (await api("/api/live/data", { cookie })).value;
+    if (data.access.role !== "god") {
+      for (const entry of data.staff) {
+        assert.equal(entry.email ?? "", "");
+        assert.equal(entry.access?.expiresAt ?? null, null);
+      }
+    }
+    return data;
+  };
   const command = async (cookie, body, status = 200) =>
     (
       await api("/api/live/commands", {
@@ -185,9 +195,15 @@ export async function verifyEmployeeFlow(config) {
       );
       assert.ok(data.session.id);
       assert.equal(
-        data.staff.find((s) => s.id === data.session.id).access.expiresAt,
+        (await snapshot(owner)).staff.find((s) => s.id === data.session.id).access.expiresAt,
         inspected.accessExpiresAt,
       );
+      if (role !== "god") {
+        assert.deepEqual(data.access.pages, ["today","orders","profile"]);
+        const self = find(data,"staff",data.session.id);
+        assert.equal(self.access.role, role);
+        assert.ok(!self.email && !self.access.expiresAt);
+      }
       const account = { role, email, password, cookie, id: data.session.id };
       accounts.push(account);
       report.accounts.push({
@@ -211,12 +227,12 @@ export async function verifyEmployeeFlow(config) {
     requestId = `desk_${run}`;
     report.records = { companyId, personId, requestId };
     const companyName = `КОНТРОЛЬНАЯ ПРОВЕРКА · ${run.slice(0, 8)}`;
-    await command(seller.cookie, {
+    await command(god.cookie, {
       type: "company.create",
       id: companyId,
       company: { name: companyName, notes: `QA employee path ${run}` },
     });
-    await command(seller.cookie, {
+    await command(god.cookie, {
       type: "person.create",
       id: personId,
       person: {
@@ -237,27 +253,28 @@ export async function verifyEmployeeFlow(config) {
       ownership: { companyId, assigneeId: seller.id },
       key: randomUUID(),
     };
-    await command(seller.cookie, create);
-    await command(seller.cookie, create);
-    const sellerData = await snapshot(
-      await login(seller.email, seller.password),
-    );
-    find(sellerData, "companies", companyId);
-    find(sellerData, "requests", requestId);
-    assert.equal(
-      sellerData.requests.filter((r) => r.id === requestId).length,
-      1,
-    );
-    find(await snapshot(director.cookie), "requests", requestId);
-    find(await snapshot(accountant.cookie), "companies", companyId);
-    pass(
-      "seller creates company, contact and request; fresh sign-in and colleagues see committed records without duplicate retries",
-    );
+    await command(god.cookie, create);
+    await command(god.cookie, create);
+    const saved = await snapshot(await login(god.email, god.password));
+    find(saved, "companies", companyId);
+    find(saved, "requests", requestId);
+    assert.equal(saved.requests.filter(r=>r.id===requestId).length,1);
+    for (const account of [seller, director, accountant, worker]) {
+      const scoped = await snapshot(await login(account.email,account.password));
+      assert.equal(scoped.session.id,account.id);
+      assert.equal(scoped.access.role,account.role);
+      assert.ok(scoped.sourceStates.orders.ok);
+      for (const key of ["companies","requests","people","invoices"])
+        assert.equal(scoped[key].length,0);
+      assert.ok(!JSON.stringify(scoped).includes(requestId));
+      await command(account.cookie,create,403);
+    }
+    pass("owner replay creates just one request, scoped staff can open their order lists without CRM data");
     const content = Buffer.from(
         `WOODRIGHT · employee flow\n${run}\nПриватная спецификация\n`,
       ),
       fileId = `desk_${randomUUID()}`;
-    await command(seller.cookie, {
+    await command(god.cookie, {
       type: "attachment.upload",
       id: fileId,
       entityType: "request",
@@ -270,12 +287,12 @@ export async function verifyEmployeeFlow(config) {
     const list = (
       await api(
         `/api/live/attachments?entityType=request&entityId=${requestId}`,
-        { cookie: seller.cookie },
+        { cookie: god.cookie },
       )
     ).value.attachments;
     assert.ok(list.some((f) => f.id === fileId));
-    await bytes(director.cookie, fileId, content);
-    await bytes(accountant.cookie, fileId, content);
+    await bytes(owner, fileId, content);
+    for (const account of [seller,director,accountant]) await bytes(account.cookie,fileId,null,403);
     await bytes(undefined, fileId, null, 401);
     await bytes(worker.cookie, fileId, null, 403);
     assert.equal(
@@ -283,39 +300,26 @@ export async function verifyEmployeeFlow(config) {
       false,
     );
     pass(
-      "private attachment persists byte-for-byte; colleagues can read it; anonymous and unassigned production access are refused",
+      "private attachment persists byte-for-byte; another owner can read it; anonymous and scoped access are refused",
     );
-    const before = find(await snapshot(director.cookie), "requests", requestId);
-    await command(director.cookie, {
-      type: "record.update",
-      id: requestId,
-      entityType: "request",
-      ownership: { companyId, assigneeId: worker.id },
+    const before = find(await snapshot(owner), "requests", requestId);
+    const assignment = {
+      type: "record.update", id: requestId, entityType: "request",
+      ownership: { companyId, assigneeId: director.id },
       expectedVersion: before.assignmentVersion,
-    });
-    await command(
-      seller.cookie,
-      {
-        type: "record.update",
-        id: requestId,
-        entityType: "request",
-        ownership: { companyId, assigneeId: seller.id },
-        expectedVersion: before.assignmentVersion,
-      },
-      409,
-    );
-    const workerData = await snapshot(
-        await login(worker.email, worker.password),
-      ),
-      assigned = find(workerData, "requests", requestId);
-    assert.equal(assigned.assigneeId, worker.id);
-    assert.equal(assigned.budget, "");
-    assert.equal(workerData.people.length, 0);
-    await bytes(worker.cookie, fileId, content);
-    const workerFiles = (
-      await api("/api/live/files", { cookie: worker.cookie })
-    ).value.attachments;
-    assert.ok(workerFiles.some((f) => f.id === fileId));
+    };
+    await command(director.cookie, assignment, 403);
+    await command(god.cookie, assignment);
+    await command(owner, {...assignment,ownership:{companyId,assigneeId:seller.id}},409);
+    const assigned = find(await snapshot(owner),"requests",requestId);
+    assert.equal(assigned.assigneeId,director.id);
+    for (const account of [director,worker]) {
+      const view = await snapshot(account.cookie);
+      assert.equal(view.requests.length,0);
+      assert.equal(view.people.length,0);
+      await bytes(account.cookie,fileId,null,403);
+      await api("/api/live/files",{cookie:account.cookie,status:403});
+    }
     await command(
       worker.cookie,
       {
@@ -349,28 +353,28 @@ export async function verifyEmployeeFlow(config) {
       },
       403,
     );
-    await command(worker.cookie, {
+    await command(owner, {
       type: "request.update",
       id: requestId,
       status: "in_production",
       notes: `QA · производство приняло спецификацию ${run}`,
       expectedUpdatedAt: assigned.updatedAt,
     });
-    for (const account of [seller, director, god])
+    for (const account of [god, {cookie:owner}])
       assert.match(
         find(await snapshot(account.cookie), "requests", requestId)
           .internalNotes,
         /производство приняло/,
       );
     pass(
-      "director assigns production; stale assignment is refused; production sees its work and file, updates notes, and cannot confirm payment or reassign work",
+      "owner assignment preserves stale protection and grants no access to requests, files or payments",
     );
     const requestBefore = find(
-      await snapshot(seller.cookie),
+      await snapshot(owner),
       "requests",
       requestId,
     );
-    await command(seller.cookie, {
+    await command(god.cookie, {
       type: "request.update",
       id: requestId,
       status: requestBefore.status,
@@ -384,7 +388,7 @@ export async function verifyEmployeeFlow(config) {
       },
     });
     assert.equal(
-      find(await snapshot(director.cookie), "requests", requestId).dimensions,
+      find(await snapshot(owner), "requests", requestId).dimensions,
       "125 × 85 см",
     );
     await command(
@@ -421,9 +425,13 @@ export async function verifyEmployeeFlow(config) {
       invoice: invoiceFields,
       key: randomUUID(),
     };
-    await command(seller.cookie, draftCommand);
-    await command(seller.cookie, draftCommand);
-    for (const account of [seller, accountant, director, god]) {
+    await command(god.cookie, draftCommand);
+    await command(god.cookie, draftCommand);
+    for (const account of [seller, accountant, director]) {
+      assert.equal((await snapshot(account.cookie)).invoices.length,0);
+      await command(account.cookie,draftCommand,403);
+    }
+    for (const account of [god,{email:ownerEmail,password:ownerPassword}]) {
       const invoice = find(
         await snapshot(await login(account.email, account.password)),
         "invoices",
@@ -442,7 +450,7 @@ export async function verifyEmployeeFlow(config) {
       },
       403,
     );
-    const changedInvoice = await command(accountant.cookie, {
+    const changedInvoice = await command(owner, {
       type: "invoice.update",
       id: invoiceId,
       expectedVersion: 1,
@@ -450,7 +458,7 @@ export async function verifyEmployeeFlow(config) {
     });
     assert.equal(changedInvoice.result.invoice.version, 2);
     await command(
-      seller.cookie,
+      god.cookie,
       {
         type: "invoice.update",
         id: invoiceId,
@@ -463,7 +471,7 @@ export async function verifyEmployeeFlow(config) {
       pdf = Buffer.from(
         "%PDF-1.7\nCONTROL QA ONLY - not an accounting document\n%%EOF",
       );
-    await command(accountant.cookie, {
+    await command(god.cookie, {
       type: "attachment.upload",
       id: pdfId,
       entityType: "invoice",
@@ -472,11 +480,11 @@ export async function verifyEmployeeFlow(config) {
       content: pdf.toString("base64"),
     });
     attachments.push(pdfId);
-    await bytes(seller.cookie, pdfId, pdf);
-    await bytes(director.cookie, pdfId, pdf);
+    await bytes(owner,pdfId,pdf);
+    for (const account of [seller,director,accountant]) await bytes(account.cookie,pdfId,null,403);
     await bytes(worker.cookie, pdfId, null, 403);
     const privateId = `desk_${randomUUID()}`;
-    await command(seller.cookie, {
+    await command(god.cookie, {
       type: "attachment.upload",
       id: privateId,
       entityType: "request",
@@ -487,10 +495,8 @@ export async function verifyEmployeeFlow(config) {
     });
     attachments.push(privateId);
     await bytes(worker.cookie, privateId, null, 403);
-    const scopedFiles = (
-      await api("/api/live/files", { cookie: worker.cookie })
-    ).value.attachments;
-    assert.ok(!scopedFiles.some((f) => [pdfId, privateId].includes(f.id)));
+    const hiddenFiles = await api("/api/live/files",{cookie:worker.cookie,status:403});
+    for (const id of [pdfId,privateId]) assert.ok(!JSON.stringify(hiddenFiles.value).includes(id));
     await command(
       seller.cookie,
       { type: "invoice.register", id: invoiceId },
@@ -509,23 +515,24 @@ export async function verifyEmployeeFlow(config) {
         attachmentId: pdfId,
       };
       await command(
-        accountant.cookie,
+        god.cookie,
         { ...registration, documentTotalMinor: 5000 },
         409,
       );
-      await command(accountant.cookie, registration);
+      await command(accountant.cookie, registration, 403);
+      await command(god.cookie, registration);
       protectedFiles.add(pdfId);
       assert.equal(
-        find(await snapshot(director.cookie), "invoices", invoiceId).status,
+        find(await snapshot(owner), "invoices", invoiceId).status,
         "registered",
       );
       await command(
-        accountant.cookie,
+        god.cookie,
         { type: "attachment.remove", id: pdfId },
         409,
       );
       await command(
-        accountant.cookie,
+        god.cookie,
         {
           type: "invoice.update",
           id: invoiceId,
@@ -535,9 +542,10 @@ export async function verifyEmployeeFlow(config) {
         409,
       );
     }
-    await command(seller.cookie, { type: "attachment.remove", id: privateId });
-    await command(seller.cookie, { type: "attachment.restore", id: privateId });
-    await bytes(director.cookie, privateId, Buffer.from("abc"));
+    await command(god.cookie, { type: "attachment.remove", id: privateId });
+    await command(god.cookie, { type: "attachment.restore", id: privateId });
+    await bytes(owner, privateId, Buffer.from("abc"));
+    await bytes(director.cookie, privateId, null, 403);
     pass(
       "shared invoice drafts persist across independent sign-ins; stale writes fail; accounting PDF stays private; production cannot view finance; archived work files restore with exact bytes",
     );
@@ -546,11 +554,11 @@ export async function verifyEmployeeFlow(config) {
         "disposable-only manual 1C registration verifies total and PDF, protects registered document and refuses edits",
       );
     const oldCompany = find(
-      await snapshot(accountant.cookie),
+      await snapshot(owner),
       "companies",
       companyId,
     );
-    await command(accountant.cookie, {
+    await command(god.cookie, {
       type: "company.update",
       id: companyId,
       expectedVersion: oldCompany.version,
@@ -560,7 +568,7 @@ export async function verifyEmployeeFlow(config) {
         notes: `QA ${run}`,
       },
     });
-    for (const account of [seller, director, god])
+    for (const account of [god, {cookie:owner}])
       assert.equal(
         find(await snapshot(account.cookie), "companies", companyId).legalName,
         "Контрольные реквизиты · QA",
@@ -606,7 +614,7 @@ export async function verifyEmployeeFlow(config) {
       assert.equal((await snapshot(account.cookie)).access.role, account.role);
     }
     pass(
-      "accounting updates company details shared with colleagues; every ordinary role is denied self-promotion through both BFF and native Admin API",
+      "owner updates company details visible to a second owner; every ordinary role is denied self-promotion through both BFF and native Admin API",
     );
     const directorStaff = (await snapshot(god.cookie)).staff.find(
       (s) => s.id === director.id,
@@ -661,13 +669,17 @@ export async function verifyEmployeeFlow(config) {
       },
       status: 409,
     });
+    await api(`/api/live/history?entityType=request&entityId=${requestId}`, {
+      cookie:director.cookie,status:403,
+    });
     const history = (
       await api(`/api/live/history?entityType=request&entityId=${requestId}`, {
-        cookie: director.cookie,
+        cookie: owner,
       })
     ).value.events;
-    assert.ok(history.some((e) => e.actor_id === seller.id));
-    assert.ok(history.some((e) => e.actor_id === worker.id));
+    assert.ok(history.some((e) => e.actor_id === god.id));
+    assert.ok(history.some((e) => e.actor_id === ownerSnapshot.session.id));
+    assert.ok(!history.some((e) => [worker.id,seller.id].includes(e.actor_id)));
     report.file = {
       id: fileId,
       sha256: createHash("sha256").update(content).digest("hex"),

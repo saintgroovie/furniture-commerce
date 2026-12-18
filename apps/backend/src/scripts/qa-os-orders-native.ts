@@ -17,7 +17,7 @@ import { GET as list } from "../api/admin/woodright/desk/orders/route";
 import { GET as production } from "../api/admin/woodright/desk/production/route";
 import { GET as invoiceList } from "../api/admin/woodright/desk/invoices/route";
 import { GET as download } from "../api/admin/woodright/desk/attachments/[id]/content/route";
-import { type StaffRole } from "../lib/woodright-desk/staff-access";
+import { enforceStaffAccess, type StaffRole } from "../lib/woodright-desk/staff-access";
 
 export default async function check({ container }: ExecArgs) {
   const database = new URL(process.env.DATABASE_URL || "http://invalid");
@@ -129,6 +129,17 @@ export default async function check({ container }: ExecArgs) {
       params,
       query: {},
     }) as any;
+  async function checkRoute(role: StaffRole, path: string) {
+    const result = response();
+    let permitted = false;
+    await enforceStaffAccess({ ...request(role), method:"GET", originalUrl:"/admin/woodright/desk/" + path },
+      result as any, () => { permitted = true; });
+    assert.equal(permitted, role === "god");
+    if (!permitted) {
+      assert.equal(result.statusCode, 403);
+      assert.equal(result.body.code, "ROLE_FORBIDDEN");
+    }
+  }
   async function send(role: StaffRole, body: any, expected = 200) {
     const res = response();
     await command(
@@ -146,7 +157,9 @@ export default async function check({ container }: ExecArgs) {
     for (const role of roles)
       staff[role] = await users.createUsers({
         email: `qa-orders-${role}@example.test`,
-        metadata: { woodright_access: { role, enabled: true, version: 1 } },
+        metadata: { woodright_access: { role, enabled: true, version: 1,
+          organizations: role === "seller" ? ["roel","cluster"] :
+            role === "production" ? ["cluster"] : ["roel"] } },
       });
     stage("roles_created");
     const channels = container.resolve(Modules.SALES_CHANNEL) as any;
@@ -221,12 +234,12 @@ export default async function check({ container }: ExecArgs) {
       },
     });
     stage("catalog_created");
-    await send("seller", {
+    await send("god", {
       type: "company.create",
       id: "company_orders_native",
       company: { name: "Isolated QA company" },
     });
-    await send("seller", {
+    await send("god", {
       type: "person.create",
       id: "person_orders_native",
       person: {
@@ -236,14 +249,14 @@ export default async function check({ container }: ExecArgs) {
         comment: "",
       },
     });
-    const source = await send("seller", {
+    const source = await send("god", {
       type: "request.create",
       id: "request_orders_native",
       personId: "person_orders_native",
       title: "Isolated QA order source",
       ownership: {
         companyId: "company_orders_native",
-        assigneeId: staff.production.id,
+        assigneeId: staff.seller.id,
       },
     });
     const input = {
@@ -268,10 +281,10 @@ export default async function check({ container }: ExecArgs) {
       ],
     };
     stage("request_created");
-    const first = await send("seller", { type: "order.create", order: input });
+    const first = await send("god", { type: "order.create", order: input });
     stage("native_order_created");
     const id = first.result.order.id;
-    const again = await send("director", {
+    const again = await send("god", {
       type: "order.create",
       order: input,
     });
@@ -283,8 +296,21 @@ export default async function check({ container }: ExecArgs) {
     checks.push(
       "real native createOrderWorkflow preserves deterministic ID and prevents duplicate request orders",
     );
-    for (const role of ["accountant", "production"] as StaffRole[])
+    for (const role of ["accountant", "production", "seller", "director"] as StaffRole[])
       await send(role, { type: "order.create", order: input }, 403);
+    const unclassified = response();
+    await list(request("seller"),unclassified as any);
+    assert.equal(unclassified.statusCode,200);
+    assert.equal(unclassified.body.count,0);
+    for (const [entityType,recordId] of [
+      ["company","company_orders_native"],["person","person_orders_native"],
+      ["request","request_orders_native"],["order",id],
+    ]) {
+      const old = await sql.raw("select version from woodright_desk_record where entity_type=? and entity_id=?",
+        [entityType,recordId]);
+      await send("god",{type:"record.classify",id:recordId,entityType,organization:"roel",
+        expectedVersion:old.rows[0]?.version ?? 0});
+    }
     for (const role of [
       "seller",
       "accountant",
@@ -308,25 +334,27 @@ export default async function check({ container }: ExecArgs) {
       );
       assert.equal(Number(found.total), 481.46);
     }
+    const empty = response();
+    await production(request("production"),empty as any);
+    assert.equal(empty.statusCode,200);
+    assert.equal(empty.body.orders.count,0);
+    // Synthetic technical assignment in the empty native QA database only.
+    const technical = {items:[{id:"part",title:"Oak",quantity:2,specification:{finish:"Natural"}}]};
+    await sql.raw("insert into woodright_os_sale(order_id,body) values (?,?::jsonb)",
+      [id,JSON.stringify({version:1,cluster:"qa"})]);
+    await sql.raw(`insert into woodright_work_job
+      (order_id,owner_org,seller_id,initiator_id,receiver,worker_id,version,accepted_revision,accepted_hash,package)
+      values (?,'roel',?,?,'cluster',?,1,'qa-rev','qa-hash',?::jsonb)`,
+      [id,staff.seller.id,staff.director.id,staff.production.id,JSON.stringify(technical)]);
     const work = response();
     await production(request("production"), work as any);
     assert.equal(work.statusCode, 200);
-    assert.ok(work.body.orders.orders.find((o: any) => o.id === id));
-    const productionOrder = work.body.orders.orders.find(
-      (o: any) => o.id === id,
-    );
-    assert.equal(
-      productionOrder.metadata.woodright_os.notes,
-      "Isolated specification",
-    );
-    assert.equal(
-      productionOrder.metadata.woodright_os.creation_input,
-      undefined,
-    );
-    assert.equal(
-      productionOrder.metadata.woodright_os.customer_name,
-      undefined,
-    );
+    const productionOrder = work.body.orders.orders.find((o:any)=>o.id===id);
+    assert.equal(productionOrder.items[0].specification.finish,"Natural");
+    assert.equal(productionOrder.sale.workVersion,1);
+    assert.equal(productionOrder.metadata,undefined);
+    assert.equal(productionOrder.total,undefined);
+    assert.ok(!JSON.stringify(work.body).includes(staff.seller.id));
     assert.ok(!JSON.stringify(work.body).includes("unit_price"));
     assert.ok(
       !JSON.stringify(work.body).includes("customer-orders@example.test"),
@@ -338,7 +366,7 @@ export default async function check({ container }: ExecArgs) {
       "native draft and two catalog variants persist; assigned production sees sanitized order, ordinary roles cannot bypass creation rights",
     );
     for (const visibility of ["business", "assigned"])
-      await send("seller", {
+      await send("god", {
         type: "attachment.upload",
         id: `file_native_${visibility}`,
         entityType: "order",
@@ -348,13 +376,16 @@ export default async function check({ container }: ExecArgs) {
         content: Buffer.from("Native isolated order file").toString("base64"),
       });
     for (const role of roles) {
-      const res = response();
-      await download(
-        request(role, {}, { id: "file_native_assigned" }),
-        res as any,
-      );
-      assert.equal(res.statusCode, 200, role);
-      assert.equal(res.body.toString(), "Native isolated order file");
+      for (const visibility of ["assigned","business"]) {
+        const file = "file_native_" + visibility;
+        await checkRoute(role,"attachments/" + file + "/content");
+        if (role === "god") {
+          const res = response();
+          await download(request(role, {}, {id:file}),res as any);
+          assert.equal(res.statusCode,200);
+          assert.equal(res.body.toString(),"Native isolated order file");
+        }
+      }
     }
     const hidden = response();
     await download(
@@ -362,22 +393,25 @@ export default async function check({ container }: ExecArgs) {
       hidden as any,
     );
     assert.equal(hidden.statusCode, 403);
-    const record = (
-      await sql.raw(
-        "select version from woodright_desk_record where entity_type='order' and entity_id=?",
-        [id],
-      )
-    ).rows[0];
-    await send("seller", {
-      type: "record.update",
-      id,
-      entityType: "order",
-      expectedVersion: record.version,
-      ownership: {
-        companyId: "company_orders_native",
-        assigneeId: staff.seller.id,
-      },
+    const next = await users.createUsers({
+      email:"qa-orders-next@example.test",
+      metadata:{woodright_access:{role:"production",enabled:true,version:1,organizations:["cluster"]}}
     });
+    staff.next = next;
+    await sql.raw("update woodright_work_job set worker_id=?,version=version+1 where order_id=? and version=1",
+      [next.id,id]);
+    const after = response();
+    await production(request("production"),after as any);
+    assert.equal(after.statusCode,200);
+    assert.equal(after.body.orders.count,0);
+    const reassigned = response();
+    const nextRequest = request("production");
+    nextRequest.auth_context.actor_id=next.id;
+    await production(nextRequest,reassigned as any);
+    assert.equal(reassigned.statusCode,200);
+    assert.equal(reassigned.body.orders.orders[0].sale.workVersion,2);
+    const ownerRecord = await sql.raw("select assignee_id from woodright_desk_record where entity_type='order' and entity_id=?",[id]);
+    assert.equal(ownerRecord.rows[0].assignee_id,staff.seller.id);
     const revoked = response();
     await download(
       request("production", {}, { id: "file_native_assigned" }),
@@ -385,9 +419,9 @@ export default async function check({ container }: ExecArgs) {
     );
     assert.equal(revoked.statusCode, 403);
     checks.push(
-      "real private order file bytes shared across5roles; business-only and reassigned files correctly denied production",
+      "owner reads exact file bytes, technical work moves independently of seller, restricted routes deny files",
     );
-    await send("seller", {
+    await send("god", {
       type: "invoice.create",
       id: "invoice_orders_native",
       invoice: {
@@ -407,7 +441,8 @@ export default async function check({ container }: ExecArgs) {
       },
     });
     const accounting = response();
-    await invoiceList(request("accountant"), accounting as any);
+    for (const role of roles) await checkRoute(role,"invoices");
+    await invoiceList(request("god"), accounting as any);
     assert.equal(accounting.statusCode, 200);
     assert.equal(
       accounting.body.invoices.find(
@@ -419,7 +454,7 @@ export default async function check({ container }: ExecArgs) {
     await invoiceList(request("production"), noFinance as any);
     assert.equal(noFinance.statusCode, 403);
     checks.push(
-      "new native order invoice draft persists for accountant and remains unavailable to production",
+      "native invoice persists for owner and is denied to scoped staff",
     );
     const { result: customProducts } = await createProductsWorkflow(
       container,

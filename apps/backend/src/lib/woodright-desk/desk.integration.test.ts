@@ -27,7 +27,7 @@ import { GET as listReminders } from "../../api/admin/woodright/desk/reminders/r
 import { GET as listAttachments } from "../../api/admin/woodright/desk/attachments/route";
 import { GET as listFiles } from "../../api/admin/woodright/desk/files/route";
 import { GET as listHistory } from "../../api/admin/woodright/desk/history/route";
-import { authorizeDeskCommand } from "./staff-access";
+import { authorizeDeskCommand, enforceStaffAccess } from "./staff-access";
 
 const databaseUrl = process.env.WOODRIGHT_DESK_TEST_DATABASE_URL;
 if (!databaseUrl)
@@ -994,10 +994,18 @@ test("manual 1C registration requires matching total and real PDF bytes, then pr
   assert.equal(restored.invoice.status, "registered");
   assert.equal(restored.invoice.accounting_number, "QA-001");
 });
-test("production sees only explicitly shared work files and never financial files; removed files restore with verified bytes", async () => {
+test("legacy assignment grants no request or financial files; owner restores verified bytes", async () => {
+  await db("woodright_company").insert({id:"company_1",name:"QA"}).onConflict("id").ignore();
   await db("woodright_desk_record")
-    .where({ entity_type: "request", entity_id: "request_1" })
-    .update({ assignee_id: "staff_1" });
+    .insert({entity_type:"request",entity_id:"request_1",company_id:"company_1",assignee_id:"staff_1"})
+    .onConflict(["entity_type","entity_id"]).merge({assignee_id:"staff_1"});
+  await executeDeskCommand(sql,"staff_1",{
+    type:"invoice.create",id:"invoice_private",invoice:invoiceInput,key:key(),
+  });
+  await attachFile(sql,"staff_1",{
+    id:"private_pdf", entityType:"invoice",entityId:"invoice_private",
+    filename:"Private.pdf",content:Buffer.from("%PDF-1.7\nQA\n%%EOF").toString("base64"),key:key(),
+  },store);
   const upload = {
     id: "work_file",
     entityType: "request",
@@ -1016,18 +1024,32 @@ test("production sees only explicitly shared work files and never financial file
   );
   const work = response();
   await download(request({}, { id: "work_file" }, "user", "production"), work);
-  assert.equal(work.statusCode, 200);
-  for (const id of ["finance_file", "invoice_pdf"]) {
+  assert.equal(work.statusCode, 403);
+  assert.equal(work.body.code, "SCOPE_REQUIRED");
+  const ownerWork = response();
+  await download(request({}, { id: "work_file" }), ownerWork);
+  assert.deepEqual(ownerWork.body, Buffer.from("abc"));
+  for (const id of ["finance_file", "private_pdf"]) {
     const denied = response();
     await download(request({}, { id }, "user", "production"), denied);
     assert.equal(denied.statusCode, 403);
+  }
+  for (const path of ["files", "history", "attachments/work_file/content"]) {
+    const res = response();
+    await enforceStaffAccess(
+      { ...request({}, {}, "user", "production"), method: "GET",
+        originalUrl: "/admin/woodright/desk/" + path },
+      res as any, () => assert.fail("scoped route unexpectedly open"),
+    );
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, "ROLE_FORBIDDEN");
   }
   const index = response();
   await listFiles(request({}, {}, "user", "production"), index);
   assert.ok(index.body.attachments.some((f: any) => f.id === "work_file"));
   assert.ok(
     !index.body.attachments.some((f: any) =>
-      ["finance_file", "invoice_pdf", "company_file"].includes(f.id),
+      ["finance_file", "invoice_pdf", "private_pdf", "company_file"].includes(f.id),
     ),
   );
   const history = response();
@@ -1041,7 +1063,11 @@ test("production sees only explicitly shared work files and never financial file
     history,
   );
   assert.ok(!JSON.stringify(history.body).includes("finance_file"));
-  assert.ok(JSON.stringify(history.body).includes("work_file"));
+  assert.equal(history.statusCode, 403);
+  assert.ok(!JSON.stringify(history.body).includes("work_file"));
+  const ownerHistory = response();
+  await listHistory(request({ entity_type: "request", entity_id: "request_1" }), ownerHistory);
+  assert.ok(JSON.stringify(ownerHistory.body).includes("work_file"));
   await removeAttachment(sql, "staff_1", { id: upload.id, key: key() });
   const archived = response();
   await listAttachments(
@@ -1087,7 +1113,7 @@ test("assignment rejects staff whose role cannot open the target card", async ()
       { actorId: "staff_1", role: "seller", enabled: true, version: 1 },
       { type: "invoice.archive", id: "invoice_1" },
     ),
-    { code: "ROLE_FORBIDDEN" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
 });
 
@@ -1117,6 +1143,6 @@ test("request specification edits persist with notes and refuse stale changes or
       { actorId: "staff_1", role: "production", enabled: true, version: 1 },
       c,
     ),
-    { code: "ROLE_FORBIDDEN" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
 });

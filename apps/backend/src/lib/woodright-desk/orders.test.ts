@@ -38,7 +38,7 @@ test("order input preserves kopeks and only accepts explicit positive quantities
   assert.throws(() => orderInput({ ...input(), paid: true }));
   assert.throws(() => orderInput({ ...input(), expectedUpdatedAt: "" }));
 });
-test("only seller, director and god create orders; accountant and production cannot bypass UI", async () => {
+test("request conversion is owner-only even for staff with order revision capability", async () => {
   const sql = {
     raw: async () => {
       throw Error("No database access expected for role rejection");
@@ -59,8 +59,11 @@ test("only seller, director and god create orders; accountant and production can
         { actorId: "staff_1", role, enabled: true, version: 1 },
         { type: "order.create", order: input() },
       );
-    if (allowed) await action();
-    else await assert.rejects(action, { status: 403 });
+    if (role === "god") await action();
+    else await assert.rejects(action, { status: 403, code: "SCOPE_REQUIRED" });
+    if (allowed) await authorizeDeskCommand(sql,
+      { actorId: "staff_1", role, enabled: true, version: 1 },
+      { type: "order.revision.propose" });
   }
 });
 test("orders ignore restricted RUB prices and fail closed on missing eligibility or ambiguous base prices", () => {
