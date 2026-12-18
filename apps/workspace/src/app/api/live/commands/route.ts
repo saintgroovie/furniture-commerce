@@ -40,6 +40,7 @@ export async function POST(request: Request) {
         "attachment.restore",
         "company.create",
         "company.update",
+        "record.classify",
         "record.update",
         "invoice.create",
         "invoice.update",
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
               ? "invoiceDraft"
               : command.type.startsWith("company.")
                 ? "companies"
-                : command.type === "record.update"
+                : ["record.update","record.classify"].includes(command.type)
                   ? "assignments"
                   : command.type === "person.update"
                     ? "personUpdate"

@@ -37,8 +37,8 @@ export async function GET() {
     const visibleDefinitions = allDefinitions.filter(([key]) =>
       desk.access?.role === "production"
         ? false
-        : desk.access?.role === "accountant"
-          ? ["orders", "processes"].includes(key)
+        : desk.access?.role !== "god"
+          ? key === "orders"
           : true,
     );
     const results = await Promise.allSettled(
@@ -184,6 +184,9 @@ export async function GET() {
         states.invoices = { ok: false, message: "Не удалось загрузить счета" };
       }
     }
+    if (desk.sales && ["god","director"].includes(desk.access?.role)) {
+      sources.assignments = await upstream("/admin/woodright/desk/work-assignments",{session});
+    }
     const data = projectLive(
       sources,
       session,
@@ -200,6 +203,7 @@ export async function GET() {
       {
         ...data,
         writeEnabled:
+          data.capabilities.sales ||
           data.capabilities.crmCreate ||
           data.capabilities.requestUpdate ||
           data.capabilities.reminders ||

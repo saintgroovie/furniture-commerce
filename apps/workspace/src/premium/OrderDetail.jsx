@@ -197,7 +197,11 @@ function Customer({ item, person, go }) {
 export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
   const orderContents = useRef(null);
   const [editingOwner, setEditingOwner] = useState(false);
-  const ownerName = item.assignmentKnown === false ? "Нет данных" : item.assignee || "Не назначен";
+  const workshop = data.access?.role === "production";
+  const canAssign = !workshop && data.capabilities.assignments;
+  const ownerName = workshop
+    ? (item.assignmentKnown && item.assignee === "Вы" ? "Вы" : "Нет данных")
+    : item.assignmentKnown === false ? "Нет данных" : item.assignee || "Не назначен";
   const company = data.companies.find((row) => row.id === item.companyId);
   const showContact = mayReadContacts(data.access);
   const financial = data.access?.financial === true;
@@ -298,17 +302,17 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
           </div>
         ))}
         <div className="order-assignment-value">
-          <dt>Ответственный</dt>
-          <dd>{data.capabilities.assignments ? (
+          <dt>{workshop ? "Исполнитель производства" : "Ответственный"}</dt>
+          <dd>{canAssign ? (
             <button type="button" className="inline-link" aria-expanded={editingOwner} aria-controls="order-assignment"
               aria-label={`Изменить назначение: ${ownerName}`} onClick={() => setEditingOwner(!editingOwner)}>
               {ownerName} <PencilSimple size={14} aria-hidden="true" />
             </button>
           ) : ownerName}</dd>
-          {company && <dd className="order-company">{company.name}</dd>}
+          {!workshop && company && <dd className="order-company">{company.name}</dd>}
         </div>
       </dl>
-      {data.capabilities.assignments && <div id="order-assignment" hidden={!editingOwner}>
+      {canAssign && <div id="order-assignment" hidden={!editingOwner}>
         <Assignment kind="orders" item={item} data={data} refresh={refresh} notify={notify} />
       </div>}
       <RecordActivity

@@ -144,6 +144,12 @@ export async function saveRecord(
       [type, id],
     )
   ).rows[0];
+  if (old?.operating_org && type==="order" && assigneeId) {
+    const [user] = (await trx.raw('select id,metadata from "user" where id=? and deleted_at is null for share',[assigneeId])).rows;
+    const target = parseStaffAccess(user);
+    if (target.role!=="seller" || !target.organizations?.includes(old.operating_org))
+      throw new DeskError(403,"SELLER_REQUIRED","Выберите продавца этой организации");
+  }
   if ((old?.version ?? 0) !== expected)
     throw new DeskError(
       409,

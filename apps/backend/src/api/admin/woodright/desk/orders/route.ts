@@ -1,3 +1,4 @@
+import { classifiedOrder, denied } from "../../../../../lib/woodright-desk/operating-scope";
 import { saleViews } from "../../../../../lib/woodright-desk/sales";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
@@ -17,6 +18,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       return;
     }
     const { limit, offset } = page(req.query);
+    const scoped = access.role !== "god";
+    const ids = scoped ? (await sql.raw("select o.id "+classifiedOrder,[access.organizations || []])).rows.map(r=>r.id) : [];
+    if (scoped && !ids.length) {
+      res.setHeader("Cache-Control","private, no-store");
+      res.json({orders:[],count:0,limit,offset});
+      return;
+    }
     const { result } = await getOrdersListWorkflow(req.scope).run({
       input: {
         fields: [
@@ -40,6 +48,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
           "items.unit_price",
         ],
         variables: {
+          ...(scoped ? {filters:{id:ids}} : {}),
           take: limit,
           skip: offset,
           order: { created_at: "DESC", id: "ASC" },
@@ -48,6 +57,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     });
     res.setHeader("Cache-Control", "private, no-store");
     const rows = Array.isArray(result) ? result : result.rows;
+    const visible = new Set(ids);
+    if (scoped && rows.some((o:any)=>!visible.has(o.id))) denied();
     const sales = await saleViews(sql, access.role, rows);
     const revisions = await orderRevisionViews(sql, access.role, rows);
     res.json({
@@ -60,7 +71,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
           ...lineSpecificationView(item, order.metadata?.woodright_os?.notes, order.currency_code),
         })),
       })),
-      count: Array.isArray(result) ? rows.length : result.metadata.count,
+      count: scoped ? ids.length : Array.isArray(result) ? rows.length : result.metadata.count,
       limit,
       offset,
     });

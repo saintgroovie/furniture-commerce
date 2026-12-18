@@ -1,3 +1,4 @@
+import { classifiedOrder } from "../../../../../lib/woodright-desk/operating-scope";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import {
   deskContext,
@@ -8,11 +9,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   try {
     const { sql, access } = await deskContext(req),
       { limit, offset } = page(req.query);
-    const where = access.role === "production" ? "where assignee_id = ?" : "";
-    const bindings =
-      access.role === "production"
-        ? [access.actorId, access.actorId, limit, offset]
-        : [limit, offset];
+    const where = access.role === "god" ? "" : access.role === "production" ? "where false"
+      : "where entity_type='order' and entity_id in (select o.id "+classifiedOrder+")";
+    const scopes = access.organizations || [];
+    const bindings = where.includes("?") ? [scopes,scopes,limit,offset] : [limit,offset];
     const row = (
       await sql.raw(
         `select (select count(*)::int from woodright_desk_record ${where}) as count,

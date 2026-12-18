@@ -436,6 +436,8 @@ export function ObjectList({ kind, data, go, openPanel }) {
   };
   const c = configs[kind];
   const queue = kind === "requests" || kind === "orders";
+  const workshop = data.access?.role === "production";
+  const workerLabel = (row) => row.assignmentKnown && row.assignee === "Вы" ? "Вы" : "Нет данных";
   const rows = source.filter((r) => {
     const person = data.people.find((p) => p.id === r.personId),
       text = `${r.id} ${r.title || r.name} ${r.sku || ""} ${person?.name || ""}`;
@@ -612,7 +614,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
                     <small>{receivedLabel(o)}</small>
                     <span>{o.title}</span>
                     <small>
-                      {data.people.find((p) => p.id === o.personId)?.name}
+                      {workshop ? `Исполнитель производства · ${workerLabel(o)}` : data.people.find((p) => p.id === o.personId)?.name}
                     </small>
                     {data.access?.financial !== false && <Badge tone={tone(o.payment)}>{o.payment}</Badge>}
                   </button>
@@ -626,7 +628,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
             <thead>
               <tr>
                 <th>Заказ</th>
-                <th>Клиент</th>
+                <th>{workshop ? "Исполнитель производства" : "Клиент"}</th>
                 {data.access?.financial !== false && <th>Оплата</th>}
                 <th>Изготовление</th>
                 <th>Доставка</th>
@@ -647,13 +649,13 @@ export function ObjectList({ kind, data, go, openPanel }) {
                     {r.draft && <Badge>Черновик</Badge>}
                     <small>{requestTime(r.createdAt) || receivedLabel(r)}</small>
                   </td>
-                  <td>
+                  {workshop ? <td data-label="Исполнитель производства">{workerLabel(r)}</td> : <td>
                     {r.phone && <small><OrderPhone value={r.phone} /></small>}
                     {r.email && !r.phone && <small>{r.email}</small>}
                     <small>
                       {data.people.find((p) => p.id === r.personId)?.name}
                     </small>
-                  </td>
+                  </td>}
                   {data.access?.financial !== false && <td data-label="Оплата">
                     <Badge tone={tone(r.payment)}>{r.payment}</Badge>
                     {r.sale?.active && <small>{r.sale.changed || r.sale.blocked ? "Сверить состав" : r.sale.dueNow ? "Срок оплаты наступил" : r.sale.balance === 0 ? "По журналу OS оплачено" : "Остаток OS " + (r.sale.balance / 100).toLocaleString("ru-RU") + " ₽"}</small>}

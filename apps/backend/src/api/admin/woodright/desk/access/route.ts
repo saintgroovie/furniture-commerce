@@ -1,3 +1,4 @@
+import { grants } from "../../../../../lib/woodright-desk/operating-scope";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import {
   deskContext,
@@ -50,12 +51,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         "INVALID_ACCESS",
         "Выберите роль и обновите карточку сотрудника",
       );
-    if (id === access.actorId && (body.role !== "god" || !body.enabled))
-      throw new DeskError(
-        409,
-        "SELF_ACCESS_GUARD",
-        "Свой полный доступ нельзя закрыть из этого профиля",
-      );
     if (
       body.expiresAt != null &&
       (typeof body.expiresAt !== "string" ||
@@ -67,12 +62,25 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         "INVALID_ACCESS_EXPIRY",
         "Выберите будущую дату окончания доступа",
       );
-    const result = await operation(
-      sql,
+    const scopes = body.organizations === undefined ? undefined : grants(body.organizations);
+    if (scopes && (!Array.isArray(body.organizations) || scopes.length !== body.organizations.length ||
+        scopes.length > (body.role === "seller" ? 2 : body.role === "god" ? 0 : 1)))
+      throw new DeskError(400,"INVALID_SCOPE","Проверьте доступ к организациям для выбранной роли");
+    if (id === access.actorId) throw new DeskError(409,"SELF_ACCESS_GUARD","Собственные права здесь изменить нельзя");
+    const result = await sql.transaction(async locked => {
+      await locked.raw("set local lock_timeout = '3s'");
+      await locked.raw("select pg_advisory_xact_lock(hashtext('woodright-staff-access'))");
+      const [actor] = (await locked.raw(
+        'select * from "user" where id = ? and deleted_at is null for share',[access.actorId])).rows;
+      if (parseStaffAccess(actor).role !== "god")
+        throw new DeskError(403, "ROLE_FORBIDDEN", "Ваши права изменились");
+      return operation(
+      locked,
       access.actorId,
       body.key,
       {
         type: "staff.access",
+        ...(scopes !== undefined ? { organizations: scopes } : {}),
         id,
         role: body.role,
         enabled: body.enabled,
@@ -80,17 +88,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         ...(body.expiresAt !== undefined ? { expiresAt: body.expiresAt } : {}),
       },
       async (trx) => {
-        await trx.raw(
-          "select pg_advisory_xact_lock(hashtext('woodright-staff-access'))",
-        );
-        const actor = (
-          await trx.raw(
-            'select * from "user" where id = ? and deleted_at is null for share',
-            [access.actorId],
-          )
-        ).rows[0];
-        if (parseStaffAccess(actor).role !== "god")
-          throw new DeskError(403, "ROLE_FORBIDDEN", "Ваши права изменились");
         const target = (
           await trx.raw(
             'select * from "user" where id = ? and deleted_at is null for update',
@@ -107,6 +104,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
             "Коллега изменил доступ. Обновите список",
           );
         const updated = {
+          organizations: scopes ?? (old?.role === body.role ? grants(old.organizations) : []),
           role: body.role,
           enabled: body.enabled,
           version: (old?.version ?? 0) + 1,
@@ -132,7 +130,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         );
         return { id, access: updated };
       },
-    );
+      );
+    });
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ ok: true, result });
   } catch (error) {

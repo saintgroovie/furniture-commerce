@@ -212,6 +212,10 @@ export async function createOrderFromRequest(
           },
           0,
         );
+        if (ownership?.operating_org && !existing) {
+          await trx.raw("update woodright_desk_record set operating_org=? where entity_type='order' and entity_id=? and operating_org is null",
+            [ownership.operating_org,id]);
+        }
         await audit(trx, actor, "order", id, "order.created_from_request", {
           requestId: input.requestId,
         });

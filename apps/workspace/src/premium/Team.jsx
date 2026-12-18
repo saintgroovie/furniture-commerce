@@ -72,7 +72,7 @@ export function OwnershipFields({
   return (
     <>
       {company && (
-        <Field label="Компания">
+        <Field label="Контрагент">
           <select
             value={value.companyId || ""}
             disabled={disabled}
@@ -100,7 +100,18 @@ export function OwnershipFields({
     </>
   );
 }
-export function Assignment({ kind, item, data, refresh, notify }) {
+const operatingLabels = { roel: "РОЭЛ", cluster: "Кластер" };
+const recordTypes = {people:"person",requests:"request",orders:"order",companies:"company"};
+
+export function Assignment(props) {
+  return <RecordAssignment key={props.kind + ":" + props.item.id} {...props} />;
+}
+
+function RecordAssignment({ kind, item, data, refresh, notify }) {
+  const [organization, setOrganization] = useState("");
+  const owner = data.access?.role === "god";
+  const unsaved = (form) => form.companyId !== (item.companyId || "") ||
+    form.assigneeId !== (item.assigneeId || "");
   const [form, setForm] = useState(() => ({
     companyId: item.companyId || "",
     assigneeId: item.assigneeId || "",
@@ -120,8 +131,27 @@ export function Assignment({ kind, item, data, refresh, notify }) {
         </Notice>
       </Section>
     );
+  async function classify() {
+    if (!owner || busy || conflict || unsaved(form) || !organization || item.operatingOrg) return;
+    if (!window.confirm(`Закрепить запись за организацией «${operatingLabels[organization]}»? Это определяет доступ сотрудников. Изменить организацию здесь будет нельзя.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await send({ type:"record.classify", entityType:recordTypes[kind],
+        id:item.id, organization, expectedVersion:expected });
+      setExpected(response.result.version);
+      setOrganization("");
+      await refresh();
+      notify("Организация сохранена");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save(e) {
     e.preventDefault();
+    if (busy || conflict || organization) return;
     setBusy(true);
     setError("");
     try {
@@ -154,6 +184,21 @@ export function Assignment({ kind, item, data, refresh, notify }) {
           : "Компания и ответственный"
       }
     >
+      {owner && recordTypes[kind] && (item.operatingOrg
+        ? <p>Наша организация · <strong>{operatingLabels[item.operatingOrg] || "Требуется сверка"}</strong></p>
+        : <div className="form-stack">
+            <Field label="Наша организация">
+              <select value={organization} disabled={busy || conflict || unsaved(form) || !item.assignmentKnown}
+                onChange={e=>setOrganization(e.target.value)}>
+                <option value="">Не определена</option>
+                {Object.entries(operatingLabels).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select>
+            </Field>
+            {unsaved(form) && <small>Сначала сохраните или отмените изменения назначения.</small>}
+            {organization && <Button type="button" disabled={busy || conflict || unsaved(form)} onClick={classify}>
+              Закрепить за организацией
+            </Button>}
+          </div>)}
       <form className="form-stack" onSubmit={save}>
         <OwnershipFields
           entityType={
@@ -167,7 +212,7 @@ export function Assignment({ kind, item, data, refresh, notify }) {
           data={data}
           value={form}
           onChange={setForm}
-          disabled={busy}
+          disabled={busy || !!organization}
           company={kind !== "companies"}
         />
         <FormError>{error}</FormError>
@@ -187,6 +232,7 @@ export function Assignment({ kind, item, data, refresh, notify }) {
                   companyId: item.companyId || "",
                   assigneeId: item.assigneeId || "",
                 });
+                setOrganization("");
                 setExpected(item.assignmentVersion || 0);
                 setError("");
               }}
@@ -195,7 +241,7 @@ export function Assignment({ kind, item, data, refresh, notify }) {
             </Button>
           </Notice>
         )}
-        <Button type="submit" disabled={busy || conflict}>
+        <Button type="submit" disabled={busy || conflict || !!organization}>
           {busy ? "Сохраняем…" : "Сохранить назначение"}
         </Button>
       </form>
@@ -571,6 +617,11 @@ function localDateTime(value) {
     .slice(0, 16);
 }
 function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
+  const saved = staff.access?.organizations;
+  const initial = Array.isArray(saved) && saved.every(id => typeof id === "string" && Object.hasOwn(operatingLabels,id)) &&
+    new Set(saved).size === saved.length && (staff.access?.role === "seller" || saved.length <= 1) ? saved : [];
+  const [organizations,setOrganizations] = useState(initial);
+  const changed = JSON.stringify(organizations) !== JSON.stringify(initial);
   const [role, setRole] = useState(staff.access?.role || ""),
     [enabled, setEnabled] = useState(staff.access?.enabled === true),
     [until, setUntil] = useState(localDateTime(staff.access?.expiresAt)),
@@ -578,12 +629,13 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
     [error, setError] = useState("");
   useEffect(() => {
     onDirty?.(
-      role !== (staff.access?.role || "") ||
+      changed || role !== (staff.access?.role || "") ||
         enabled !== (staff.access?.enabled === true) ||
         until !== localDateTime(staff.access?.expiresAt),
     );
   }, [
     role,
+    changed,
     enabled,
     until,
     staff.access?.role,
@@ -606,6 +658,7 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
               intent: "access.update",
               id: staff.id,
               role,
+              organizations: role === "god" ? [] : organizations,
               enabled,
               expectedVersion: staff.access?.version || 0,
               expiresAt: until ? new Date(until).toISOString() : null,
@@ -626,7 +679,7 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
           required
           value={role}
           disabled={busy || staff.id === currentId}
-          onChange={(e) => setRole(e.target.value)}
+          onChange={(e) => { setRole(e.target.value); setOrganizations([]); }}
         >
           <option value="">Выберите набор прав</option>
           {Object.entries(ROLE_LABELS).map(([value, label]) => (
@@ -636,6 +689,22 @@ function StaffAccessForm({ staff, currentId, refresh, onSaved, onDirty }) {
           ))}
         </select>
       </Field>
+      {role && role !== "god" && (
+        <fieldset disabled={busy || staff.id === currentId}>
+          <legend>Доступ к организациям</legend>
+          {role === "seller" ? Object.entries(operatingLabels).map(([id,name])=>(
+            <label key={id} style={{display:"block",paddingBlock:4}}>
+              <input type="checkbox" checked={organizations.includes(id)}
+                onChange={e=>setOrganizations(e.target.checked ? [...organizations,id] : organizations.filter(x=>x!==id))} /> {name}
+            </label>
+          )) : <select aria-label="Доступ к организации" value={organizations[0] || ""}
+            onChange={e=>setOrganizations(e.target.value ? [e.target.value] : [])}>
+              <option value="">Без доступа к записям организаций</option>
+              {Object.entries(operatingLabels).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+            </select>}
+          <small>{organizations.length ? "Доступ действует в пределах выбранной роли." : "Записи организаций будут закрыты."}</small>
+        </fieldset>
+      )}
       <Field label="Доступ до (пусто — бессрочно)">
         <input
           type="datetime-local"

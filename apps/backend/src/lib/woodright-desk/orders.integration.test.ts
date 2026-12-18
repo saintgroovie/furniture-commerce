@@ -10,7 +10,7 @@ import { TEAM_SCHEMA } from "./team-schema";
 import { INVOICE_SCHEMA } from "./invoice-schema";
 import { createOrderFromRequest, type OrderPorts } from "./orders";
 import { executeDeskCommand, type Sql } from "./commands";
-import { authorizeDeskCommand, type StaffRole } from "./staff-access";
+import { authorizeDeskCommand, enforceStaffAccess, assertEntityAccess, type StaffRole } from "./staff-access";
 import { attachFile, PrivateFileStore } from "./private-files";
 import { GET as download } from "../../api/admin/woodright/desk/attachments/[id]/content/route";
 import { GET as invoices } from "../../api/admin/woodright/desk/invoices/route";
@@ -366,7 +366,19 @@ test("bespoke order requires an explicit agreed price/specification and never in
   assert.equal(order.items[0].product_id, "prod_bespoke");
   assert.equal(order.items[0].unit_price, 543.21);
 });
-test("new order files persist, are shared with business roles and assigned production, and revoke on reassignment", async () => {
+async function checkRead(role: StaffRole, path: string) {
+  let allowed = false;
+  const result = res();
+  await enforceStaffAccess({ ...req(role), method: "GET", originalUrl: "/admin/woodright/desk/" + path },
+    result, () => { allowed = true; });
+  assert.equal(allowed, role === "god");
+  if (!allowed) {
+    assert.equal(result.statusCode, 403);
+    assert.equal(result.body.code, "ROLE_FORBIDDEN");
+  }
+}
+
+test("owner reads order files; workshop assignment controls technical access independently", async () => {
   const c = await source("request_files");
   const r = await createOrderFromRequest(sql, "staff_seller", c, ports);
   const id = (r.order as any).id;
@@ -386,14 +398,29 @@ test("new order files persist, are shared with business roles and assigned produ
       store,
     );
   for (const role of roles) {
-    const response = res();
-    await download(req(role, { id: "file_assigned" }), response);
-    assert.equal(response.statusCode, 200, role);
-    assert.equal(response.body.toString(), "Isolated order QA");
+    for (const visibility of ["business", "assigned"]) {
+      const file = "file_" + visibility;
+      await checkRead(role, "attachments/" + file + "/content");
+      if (role === "god") {
+        const response = res();
+        await download(req(role, { id:file }), response);
+        assert.equal(response.statusCode, 200);
+        assert.equal(response.body.toString(), "Isolated order QA");
+      }
+    }
   }
   const hidden = res();
   await download(req("production", { id: "file_business" }), hidden);
   assert.equal(hidden.statusCode, 403);
+  // Minimal projection of the assignment table in the disposable test schema.
+  await db.raw("create table woodright_work_job (order_id text primary key, worker_id text, receiver text, version integer)");
+  const worker = {...access("production"), organizations:["cluster" as const]};
+  const readJob = () => assertEntityAccess(sql, worker, "order", id);
+  await assert.rejects(readJob, {status:403, code:"SCOPE_REQUIRED"});
+  await db("woodright_work_job").insert({order_id:id,worker_id:worker.actorId,receiver:"cluster",version:1});
+  await readJob();
+  await assert.rejects(assertEntityAccess(sql,{...worker,organizations:["roel"]},"order",id),
+    {status:403,code:"SCOPE_REQUIRED"});
   const old = await db("woodright_desk_record")
     .where({ entity_type: "order", entity_id: id })
     .first();
@@ -405,11 +432,14 @@ test("new order files persist, are shared with business roles and assigned produ
     expectedVersion: old.version,
     ownership: { companyId: "company_1", assigneeId: "staff_seller" },
   });
+  await readJob(); // A change of seller does not reassign the workshop job.
+  await db("woodright_work_job").where({order_id:id}).update({worker_id:"another_worker",version:2});
+  await assert.rejects(readJob, {status:403, code:"SCOPE_REQUIRED"});
   const revoked = res();
   await download(req("production", { id: "file_assigned" }), revoked);
   assert.equal(revoked.statusCode, 403);
 });
-test("invoice draft linked to new order persists for accountant; production cannot read invoices or create orders", async () => {
+test("owner invoice persists; scoped staff cannot read invoices or convert a request", async () => {
   const c = await source("request_invoice");
   const r = await createOrderFromRequest(sql, "staff_seller", c, ports);
   const id = (r.order as any).id;
@@ -434,10 +464,15 @@ test("invoice draft linked to new order persists for accountant; production cann
     key: randomUUID(),
     invoice,
   };
-  await authorizeDeskCommand(sql, access("seller"), cmd);
-  await executeDeskCommand(sql, "staff_seller", cmd);
+  for (const role of roles) {
+    await checkRead(role, "invoices");
+    if (role !== "god") await assert.rejects(authorizeDeskCommand(sql,access(role),cmd),
+      {status:403,code:"SCOPE_REQUIRED"});
+  }
+  await authorizeDeskCommand(sql, access("god"), cmd);
+  await executeDeskCommand(sql, "staff_god", cmd);
   const visible = res();
-  await invoices(req("accountant"), visible);
+  await invoices(req("god"), visible);
   assert.equal(visible.statusCode, 200);
   assert.equal(visible.body.invoices[0].source_id, id);
   assert.equal(Number(visible.body.invoices[0].total_minor), 24690);

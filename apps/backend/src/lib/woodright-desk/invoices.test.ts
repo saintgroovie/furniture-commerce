@@ -57,7 +57,7 @@ test("invoice inputs refuse invented payment/tax facts, non-finite values and un
     }),
   );
 });
-test("only accounting and God can register documents, and production cannot read invoices", async () => {
+test("only owner can register and read invoices under company restrictions", async () => {
   const sql = { raw: async () => ({ rows: [] }) } as unknown as Sql;
   for (const role of [
     "seller",
@@ -67,7 +67,7 @@ test("only accounting and God can register documents, and production cannot read
     "god",
   ] as StaffRole[]) {
     const access = { actorId: "staff_1", role, version: 1, enabled: true };
-    if (["accountant", "god"].includes(role))
+    if (role === "god")
       await authorizeDeskCommand(sql, access, {
         type: "invoice.register",
         id: "invoice_1",
@@ -78,11 +78,11 @@ test("only accounting and God can register documents, and production cannot read
           type: "invoice.register",
           id: "invoice_1",
         }),
-        { code: "ROLE_FORBIDDEN" },
+        { status: 403, code: "SCOPE_REQUIRED" },
       );
     assert.equal(
       routeAllowed(role, "GET", "/admin/woodright/desk/invoices"),
-      role !== "production",
+      role === "god",
     );
     assert.equal(roleCapabilities(role).invoiceDraft, role !== "production");
   }

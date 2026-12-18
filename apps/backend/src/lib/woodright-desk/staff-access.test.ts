@@ -78,14 +78,15 @@ test("production cannot read the general customer, order or company endpoints", 
   );
   assert.equal(accessPages("production").includes("invoices"), false);
 });
-test("accounting can update companies and attach documents, without changing requests or assignments", async () => {
+test("only owner can manage companies and attachments while scoped access is closed", async () => {
   const sql = { raw: async () => ({ rows: [] }) } as any;
-  await authorizeDeskCommand(sql, access("accountant"), {
-    type: "company.update",
-  });
-  await authorizeDeskCommand(sql, access("accountant"), {
-    type: "attachment.upload",
-  });
+  for (const type of ["company.update","attachment.upload"]) {
+    await authorizeDeskCommand(sql, access("god"), { type });
+    await assert.rejects(
+      authorizeDeskCommand(sql, access("accountant"), { type }),
+      { status: 403, code: "SCOPE_REQUIRED" },
+    );
+  }
   for (const type of [
     "request.create",
     "request.update",
@@ -94,7 +95,7 @@ test("accounting can update companies and attach documents, without changing req
   ])
     await assert.rejects(
       authorizeDeskCommand(sql, access("accountant"), { type }),
-      { code: "ROLE_FORBIDDEN" },
+      { status: 403, code: "SCOPE_REQUIRED" },
     );
 });
 test("a guessed file or request ID does not give production access, and financial statuses remain forbidden", async () => {
@@ -105,28 +106,31 @@ test("a guessed file or request ID does not give production access, and financia
       entityType: "request",
       entityId: "other",
     }),
-    { code: "ASSIGNED_WORK_REQUIRED" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
   const assigned = { raw: async () => ({ rows: [{}] }) } as any;
-  await authorizeDeskCommand(assigned, access("production"), {
-    type: "request.update",
-    id: "owned",
-    status: "in_production",
-  });
+  await assert.rejects(
+    authorizeDeskCommand(assigned, access("production"), {
+      type: "request.update",
+      id: "owned",
+      status: "in_production",
+    }),
+    { status: 403, code: "SCOPE_REQUIRED" },
+  );
   await assert.rejects(
     authorizeDeskCommand(assigned, access("production"), {
       type: "request.update",
       id: "owned",
       status: "paid",
     }),
-    { code: "PRODUCTION_STATUS_ONLY" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
   await assert.rejects(
     authorizeDeskCommand(assigned, access("production"), {
       type: "record.update",
       id: "owned",
     }),
-    { code: "ROLE_FORBIDDEN" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
 });
 test("non-managers cannot remove a colleague's attachment or reassign reminders", async () => {
@@ -147,7 +151,7 @@ test("non-managers cannot remove a colleague's attachment or reassign reminders"
       type: "attachment.remove",
       id: "file",
     }),
-    { code: "FILE_OWNER_REQUIRED" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
   await assert.rejects(
     authorizeDeskCommand(sql, access("accountant"), {
@@ -155,6 +159,6 @@ test("non-managers cannot remove a colleague's attachment or reassign reminders"
       id: "reminder",
       assigneeId: "someone_else",
     }),
-    { code: "ROLE_FORBIDDEN" },
+    { status: 403, code: "SCOPE_REQUIRED" },
   );
 });

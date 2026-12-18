@@ -67,12 +67,31 @@ test("Counts after assignment and real status changes",()=>{
   assert.equal(triage("orders",{status:"pending",stageCode:"needs_confirmation"}),"pending");
 });
 test("Incomplete, duplicate, hidden and assigned-only sources",()=>{
-  const data=project({role:"production",pages:["orders"]});
+  const access={role:"production",pages:["orders"]};
+  const assigned={...states,orders:{...states.orders,completeness:"assigned"}};
+  const active={active:true,workVersion:1};
+  const workload=(sale, snapshot=assigned, sales=true)=>projectLive({
+    orders:{orders:mock.orders.orders.map(({id,status})=>({id,status,sale}))}
+  },{email:"worker@example.test"},snapshot,{}, {access,sales});
+  const data=workload({...active,sellerId:"private-seller",amount:"private-price"});
+  assert.doesNotMatch(JSON.stringify(data),/private-seller|private-price/);
+  for(const row of data.orders) {
+    assert.equal(row.assignee,"Вы");
+    assert.equal(row.assigneeId,"");
+    assert.equal(row.assignmentKnown,true);
+  }
+  for (const absent of [project(access),workload(active,states),workload(null),
+      workload({...active,active:false}),workload({active:true}),workload({...active,workVersion:0}),
+      workload({...active,workVersion:1.5}),workload(active,assigned,false)]) {
+    assert.equal(absent.orders[0].assignmentKnown,false);
+    assert.equal(absent.orders[0].assignee,"Нет данных");
+    assert.deepEqual(triageCounts(absent,"orders"),{unknown:true});
+  }
   assert.equal(triageCounts(data,"requests"),null);
   assert.deepEqual(triageCounts(data,"orders"),{fresh:2,pending:2});
   for(const key of ["processes","records","orders"])
     for(const delta of [{ok:false},{truncated:true},{total:20}])
-      assert.deepEqual(triageCounts({...data,sourceStates:{...states,[key]:{...states[key],...delta}}},"orders"),{unknown:true});
+      assert.deepEqual(triageCounts({...data,sourceStates:{...assigned,[key]:{...assigned[key],...delta}}},"orders"),{unknown:true});
   assert.deepEqual(triageCounts({...data,orders:[data.orders[0],data.orders[0]]},"orders"),{unknown:true});
 });
 
