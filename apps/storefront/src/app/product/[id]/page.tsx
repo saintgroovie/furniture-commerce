@@ -1,3 +1,4 @@
+import { selectedConfigurationHtmlTitle } from "@/lib/selected-configuration-html-title"
 import { PreparedPdpPhotoProvider } from "@/components/prepared-photo-scope"
 import { selectedPreparedPhotoScope } from "@/lib/prepared-photos"
 import { selectedPdpSupplement, selectedPdpTitlePresentation } from "@/lib/pdp-supplement.server"
@@ -183,10 +184,13 @@ const BADGE_LABELS = productTypeBadgeLabels
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }): Promise<Metadata> {
   const { id } = await params
+  const resolvedSearchParams = searchParams ? await searchParams : undefined
   const base = getSiteUrl()
   try {
     const res = await getProduct(id)
@@ -197,13 +201,33 @@ export async function generateMetadata({
     const canonicalPath = productCanonicalPath(product, id)
     const selfCanonical = indexingCanonical(`${base}${canonicalPath}`)
     const title = getProductSeoName(product)
+    const sparseMap = sparseVariantMap(product)
+    const oliverDesk = verifiedOliverDesk(product)
+    const variantAxis = sparseMap ? null : buyerVariantAxis(product) ?? (oliverDesk ? oliverDeskAxis(oliverDesk) : null)
+    const requestedVariant = resolvedSearchParams?.variant
+    const requestedVariantId = Array.isArray(requestedVariant)
+      ? requestedVariant[0]
+      : requestedVariant
+    const selectedVariantId =
+      selectedBuyerVariantId(product as Record<string, unknown>, requestedVariantId) ??
+      (sparseMap
+        ? resolveSparseVariantId(sparseMap, undefined)
+        : resolveBuyerVariantId(variantAxis, undefined))
+    const selectedVariant =
+      selectedVariantId == null
+        ? null
+        : ((product.variants as Array<Record<string, unknown>> | undefined) ?? []).find(
+            (variant) => variant.id === selectedVariantId
+          ) ?? null
+    const htmlTitle = selectedConfigurationHtmlTitle(id, selectedVariant?.sku)
     const desc = buildProductMetaDescription(product, {
       hasOptions: (buildMaterialTierOptions(product)?.length ?? 0) > 0,
       priceMode: isRequestQuoteProduct(product) ? "quote" : "price",
     })
     const imageUrl = primaryImageForMeta(product)
     return {
-      title,
+      // Absolute avoids applying layout's Woodright suffix a second time.
+      title: htmlTitle ? { absolute: htmlTitle } : title,
       description: desc,
       openGraph: {
         title,

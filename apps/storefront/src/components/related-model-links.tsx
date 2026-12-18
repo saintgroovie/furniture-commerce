@@ -34,6 +34,36 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
           "href": "/product/mnm-62-1"
         }
       ]
+    },
+    {
+      "title": "Навесные полки Мончелси",
+      "links": [
+        {
+          "label": "Навесная полка Мончелси (модуль)",
+          "href": "/product/mnm-69-1"
+        },
+        {
+          "label": "Навесная полка Мончелси с дверкой (модуль)",
+          "href": "/product/mnm-69-2"
+        }
+      ]
+    },
+    {
+      "title": "Стеллажи и этажерки Оливер",
+      "links": [
+        {
+          "label": "Широкий стеллаж Оливер",
+          "href": "/product/ol-62-2"
+        },
+        {
+          "label": "Малая этажерка Оливер, 3 полки",
+          "href": "/product/ol-68-1"
+        },
+        {
+          "label": "Большая этажерка Оливер, 6 полок",
+          "href": "/product/ol-68-2"
+        }
+      ]
     }
   ],
   "/catalog/komody": [
@@ -64,6 +94,36 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
         {
           "label": "Настольное зеркало Мончелси",
           "href": "/product/mnm-09-3"
+        }
+      ]
+    },
+    {
+      "title": "Консоли с ящиками",
+      "links": [
+        {
+          "label": "Консоль Оливер",
+          "href": "/product/ol-44-1"
+        },
+        {
+          "label": "Консоль Оливер с полками",
+          "href": "/product/ol-44-2"
+        }
+      ]
+    },
+    {
+      "title": "Малые банкетки к консоли",
+      "links": [
+        {
+          "label": "Малая банкетка Мончелси",
+          "href": "/product/mnm-55-1"
+        },
+        {
+          "label": "Малая банкетка Оливер",
+          "href": "/product/ol-55-1"
+        },
+        {
+          "label": "Малая банкетка Прованс",
+          "href": "/product/pv-55-1"
         }
       ]
     }
