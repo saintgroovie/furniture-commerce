@@ -1,3 +1,4 @@
+import { grants, assignedJob, sourceRecord, denied, type Company } from "./operating-scope";
 import type {
   MedusaRequest,
   MedusaResponse,
@@ -17,6 +18,7 @@ export type StaffAccess = {
   actorId: string;
   role: StaffRole;
   enabled: boolean;
+  organizations?: Company[];
   version: number;
 };
 export const ROLE_NAMES: Record<StaffRole, string> = {
@@ -39,8 +41,7 @@ const business = [
   "profile",
 ];
 export function accessPages(role: StaffRole) {
-  if (role === "production")
-    return ["today", "requests", "orders", "files", "profile"];
+  if (role === "production") return ["today", "orders", "profile"];
   if (role === "accountant")
     return ["today", "companies", "orders", "invoices", "files", "profile"];
   if (role === "seller") return business;
@@ -67,10 +68,12 @@ export function parseStaffAccess(user: any): StaffAccess {
         Date.parse(value.expiresAt) <= Date.now()))
   )
     throw new DeskError(401, "STAFF_DISABLED", "Доступ сотрудника закрыт");
+  const scoped = grants(value.organizations);
   return {
     actorId: user.id,
     role: value.role,
     version: value.version,
+    organizations: value.role === "seller" || scoped.length <= 1 ? scoped : [],
     enabled: true,
   };
 }
@@ -111,50 +114,20 @@ export function roleCapabilities(role: StaffRole) {
 }
 export function routeAllowed(role: StaffRole, method: string, path: string) {
   if (role === "god") return true;
-  if (path === "/admin/woodright/desk/staff-directory")
-    return role === "director" && method === "GET";
-  if (path === "/admin/users/me" && method === "GET") return true;
-  if (path === "/admin/woodright/desk/access") return method === "GET";
-  if (path === "/admin/woodright/desk/order-catalog")
-    return method === "GET" && roleCapabilities(role).orderCreate;
-  const deskRead = [
-    "capabilities",
-    "staff",
-    "records",
-    "reminders",
-    "files",
-    "history",
-    "attachments",
-    "production",
-    "orders",
-  ];
-  if (
-    method === "GET" &&
-    (deskRead.some((x) => path === `/admin/woodright/desk/${x}`) ||
-      /^\/admin\/woodright\/desk\/attachments\/[\w-]+\/content$/.test(path))
-  )
-    return true;
-  if (path === "/admin/woodright/desk/companies" && method === "GET")
-    return role !== "production";
-  if (path === "/admin/woodright/desk/invoices" && method === "GET")
-    return role !== "production";
-  if (
-    [
-      "/admin/woodright/desk/commands",
-      "/admin/woodright/desk/password",
-    ].includes(path)
-  )
-    return method === "POST";
-  if (role === "production" || method !== "GET") return false;
-  const reads = ["/admin/orders", "/admin/woodright/order-processes"];
-  if (role !== "accountant")
-    reads.push(
-      "/admin/leads",
-      "/admin/bespoke-requests",
-      "/admin/woodright/products",
-      "/admin/room-sets",
-    );
-  return reads.includes(path);
+  if (!STAFF_ROLES.includes(role)) return false;
+  // Only routes whose response is scoped at source. Generic Medusa reads,
+  // attachments, history and export paths remain closed to scoped staff.
+  if (method === "POST") return ["/admin/woodright/desk/commands","/admin/woodright/desk/password"].includes(path);
+  if (method !== "GET") return false;
+  if (path === "/admin/users/me") return true;
+  const allowed = ["access","capabilities","staff","records"];
+  if (role === "production") allowed.push("production");
+  else {
+    allowed.push("orders");
+    if (role === "seller" || role === "director") allowed.push("order-catalog");
+    if (role === "director") allowed.push("work-assignments");
+  }
+  return allowed.some(x=>path === "/admin/woodright/desk/"+x);
 }
 export async function enforceStaffAccess(
   req: MedusaRequest,
@@ -190,21 +163,12 @@ export async function assertEntityAccess(
   type: string,
   id: string,
 ) {
-  if (access.role !== "production") return;
-  if (
-    !["request", "order"].includes(type) ||
-    !(
-      await sql.raw(
-        "select 1 from woodright_desk_record where entity_type = ? and entity_id = ? and assignee_id = ? for share",
-        [type, identifier(id), access.actorId],
-      )
-    ).rows.length
-  )
-    throw new DeskError(
-      403,
-      "ASSIGNED_WORK_REQUIRED",
-      "Производству доступны только назначенные ему работы",
-    );
+  if (access.role === "production") {
+    if (type !== "order") denied();
+    await assignedJob(sql, access, id);
+  } else if (access.role !== "god") {
+    await sourceRecord(sql, access, type, id);
+  }
 }
 export async function authorizeDeskCommand(
   sql: Sql,
@@ -212,6 +176,20 @@ export async function authorizeDeskCommand(
   command: any,
 ) {
   const type = command?.type;
+  if (access.role !== "god") {
+    if (!["seller","director"].includes(access.role)) denied();
+    if (type === "record.update" && command.entityType === "order") {
+      await sql.raw("select pg_advisory_xact_lock(hashtext(?))", ["desk-record:order:"+identifier(command.id)]);
+      const r = await sourceRecord(sql,access,"order",command.id);
+      if ((command.ownership?.companyId || null) !== r.company_id) denied();
+      const [user] = (await sql.raw('select id,metadata from "user" where id=? and deleted_at is null for share',
+        [identifier(command.ownership?.assigneeId)])).rows;
+      const target = parseStaffAccess(user);
+      if (target.role !== "seller" || !target.organizations?.includes(r.operating_org)) denied();
+    } else if (type === "order.create") {
+      denied(); // Linked request conversion stays owner-only until all parent routes are scoped.
+    } else if (!["order.revision.propose","order.revision.approve","order.revision.discard"].includes(type)) denied();
+  }
   const caps = roleCapabilities(access.role);
   const allowed =
     ["order.create", "order.revision.propose", "order.revision.approve", "order.revision.discard"].includes(type)

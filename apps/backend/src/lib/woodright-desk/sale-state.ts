@@ -1,4 +1,5 @@
 export type Line = {
+  specification?: {dimensions?: string; finish?: string; configuration?: string} | null;
   id: string;
   name: string;
   qty: number;
@@ -93,8 +94,8 @@ function parseBrief(c: any, source: Source): Brief {
       notes: memo(b.notes),
     },
     office: {
-      seller: "ООО «РОЭЛ Техник»",
-      executor: "Кластер",
+      seller: "", // Set from the locked operating record before persistence.
+      executor: "",
       invoice: b.invoice,
       note: memo(b.office),
       delivery: memo(b.delivery),
@@ -175,6 +176,7 @@ export function saleView(
   );
   return {
     ...base,
+    approvedRevision: source.revision,
     lines,
     total,
     paid,

@@ -56,6 +56,7 @@ import { Files } from "./Files.jsx";
 import { Companies, Team } from "./Team.jsx";
 import { Join } from "./Join.jsx";
 import { PasswordChange } from "./PasswordChange.jsx";
+import { WorkshopAssignments } from "./WorkshopAssignments.jsx";
 import { RoleHome } from "./RoleHome.jsx";
 import { Invoices } from "./Invoices.jsx";
 import "./invoices.css";
@@ -508,6 +509,7 @@ export function App() {
             />
           ) : (
             <SourceGate page={route.page} data={data}>
+              {route.page === "today" && <WorkshopAssignments data={data} refresh={refresh} />}
               {route.page === "today" ? (
                 data.access && data.access.role !== "god" ? (
                   <RoleHome {...common} />

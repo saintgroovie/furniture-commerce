@@ -53,6 +53,7 @@ export function SalePanel({
         orderId: item.id,
         expectedVersion: s.version,
         sourceHash: s.sourceHash,
+        ...(technical ? {workVersion:s.workVersion} : {}),
         action,
         ...fields,
       });
@@ -141,7 +142,7 @@ export function SalePanel({
   );
   const cluster = (
     <section className="sc-box">
-      <Heading icon={Factory}>Передача в Кластер</Heading>
+      <Heading icon={Factory}>Передача в производство</Heading>
       {s.cluster ? (
         <div className="sc-success">
           <CheckCircle size={20} /> <strong>{s.cluster}</strong> · передано
@@ -702,7 +703,7 @@ function Cluster({ disabled, save }) {
   const [reference, setReference] = useState("");
   return (
     <>
-      <Field label="Номер задания в Кластере">
+      <Field label="Номер задания в производстве">
         <input
           value={reference}
           maxLength={120}
@@ -715,11 +716,11 @@ function Cluster({ disabled, save }) {
           save(
             "cluster",
             { reference },
-            "Отметить уже выполненную передачу в Кластер?",
+            "Отметить уже выполненную передачу в производство?",
           )
         }
       >
-        Подтвердить передачу в Кластер
+        Подтвердить передачу в производство
       </Button>
     </>
   );

@@ -74,7 +74,7 @@ function technicalSale(sale) {
   if (!sale) return null;
   const brief = sale.workshop;
   return {
-    active: sale.active === true, version: sale.version, cluster: text(sale.cluster),
+    workVersion: sale.workVersion, active: sale.active === true, version: sale.version, cluster: text(sale.cluster),
     changed: sale.changed === true, blocked: sale.blocked ? "Требуется сверка заказа" : "",
     ...(brief && { workshop: {
       lines: array(brief.lines).map(({ id, custom, color, painting, comment }) => ({ id, custom, color, painting, comment })),
@@ -197,7 +197,7 @@ export function projectLive(
       requestId: text(o.metadata?.woodright_os?.request_id),
       status: text(o.status),
       draft: o.is_draft_order === true || o.status === "draft",
-      notes: text(o.metadata?.woodright_os?.notes),
+      notes: technical ? "" : text(o.metadata?.woodright_os?.notes),
       creationInput: features.orderCreate === true ? o.metadata?.woodright_os?.creation_input || null : null,
       estimate: text(process?.estimated_completion_date),
       due: "",
@@ -205,7 +205,7 @@ export function projectLive(
       note: text(process?.internal_note),
       history: [],
       sale: features.sales === true && technical ? technicalSale(o.sale) : features.sales === true && business ? o.sale || null : null,
-      revision: (business || technical) && o.revision ? {
+      revision: business && o.revision ? {
         installed: o.revision.installed === true, version: o.revision.version ?? 0,
         pendingChange: o.revision.pendingChange === true || Boolean(o.revision.pending),
         manualHold: business ? text(o.revision.manualHold) : "",
@@ -332,7 +332,19 @@ export function projectLive(
     ["company", companies],
   ]) {
     for (const item of rows) {
+      if (type === "order" && technical) {
+        // Only the actor-scoped workload identifies the worker, never the sales record.
+        const state = sourceStates.orders;
+        const ownJob = state?.ok === true && state.completeness === "assigned" &&
+          item.sale?.active === true && Number.isSafeInteger(item.sale.workVersion) && item.sale.workVersion > 0;
+        item.assignee = ownJob ? "Вы" : "Нет данных";
+        item.assignmentKnown = ownJob;
+        item.assigneeId = "";
+        item.companyId = "";
+        continue;
+      }
       const record = records.get(`${type}:${item.id}`);
+      if (role === "god" || (type === "order" && business)) item.operatingOrg = text(record?.operating_org);
       item.companyId = text(record?.company_id);
       item.assigneeId = text(record?.assignee_id);
       item.assignmentVersion = record?.version ?? 0;
@@ -350,6 +362,7 @@ export function projectLive(
     }
   }
   return {
+    jobs: ["director","god"].includes(role) ? array(sources.assignments?.jobs) : [],
     version: 2,
     access: features.access || null,
     mode: "live",
@@ -399,9 +412,7 @@ export function projectLive(
     prefs: { density: "comfortable" },
     session: {
       email: session.email,
-      id:
-        staff.find((s) => s.email.toLowerCase() === session.email.toLowerCase())
-          ?.id || "",
+      id: text(features.actor_id),
     },
     sourceStates,
     identity,
@@ -418,7 +429,9 @@ export function projectLive(
       orderRevisions:
         features.contract === "woodright-desk-v1" && features.writesEnabled === true &&
         features.orderRevisions === true && sourceStates.orders?.ok === true &&
-        sourceStates.products?.ok === true && ["seller", "director", "god"].includes(features.access?.role),
+        // Orders.jsx validates its own order-catalog response. Scoped roles do not load the global feed.
+        !sourceStates.orders.restricted && ["seller", "director", "god"].includes(features.access?.role) &&
+        (features.access.role !== "god" || sourceStates.products?.ok === true),
       catalogEdit:
         features.access?.role === "god" &&
         features.writesEnabled === true &&

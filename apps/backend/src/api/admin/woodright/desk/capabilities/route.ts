@@ -24,6 +24,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     res.setHeader("Cache-Control", "private, no-store");
     res.json({
       contract: "woodright-desk-v1",
+      actor_id: access.actorId,
       maxAttachmentBytes: 8 * 1024 * 1024,
       ...roleCapabilities(access.role),
       sales: team && (await salesInstalled(sql)),
@@ -37,6 +38,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         invoices && roleCapabilities(access.role).invoiceRegister,
       fileVisibility: invoices,
       attachments,
+      ...(access.role === "god" ? {} : {
+        crmCreate:false, personUpdate:false, requestUpdate:false, orderCreate:false,
+        companies:false, reminders:false, attachments:false, history:false, invoiceRead:false,
+        invoiceDraft:false, invoiceRegister:false, fileVisibility:false,
+        access:{...roleCapabilities(access.role).access, pages:["today","orders","profile"]},
+      }),
     });
   } catch (e) {
     deskFailure(res, e);

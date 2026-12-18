@@ -1,11 +1,8 @@
-import { saveRecord } from "./team";
+import { createWork, reassignWork, checkTarget } from "./work-job";
+import { assignedJob, denied, sourceRecord, stale } from "./operating-scope";
 import { randomUUID } from "node:crypto";
 import { audit, DeskError, identifier, operation, type Sql } from "./commands";
-import {
-  parseStaffAccess,
-  assertEntityAccess,
-  type StaffAccess,
-} from "./staff-access";
+import type { StaffAccess } from "./staff-access";
 import {
   nativeFacts,
   revisionHash,
@@ -44,7 +41,7 @@ async function loadSales(sql: Sql, ids: string[]) {
   const rows = (
     await sql.raw(
       `select o.id,o.version,o.status,o.currency_code,o.metadata->'woodright_os' as os,h.native_hash,
-      h.pending_id,h.approved_id,r.content,r.content_hash,r.approved_at,s.body,
+      h.pending_id,h.approved_id,r.content,r.content_hash,r.approved_at,r.kind,s.body,
       (select jsonb_agg(jsonb_build_object('id',li.id,'title',li.title,'variant_id',li.variant_id,
         'product_id',li.product_id,'variant_title',li.variant_title,'variant_sku',li.variant_sku,
         'metadata',li.metadata,'quantity',oi.quantity::text,'unit_price',coalesce(oi.unit_price,li.unit_price)::text)
@@ -83,7 +80,7 @@ async function loadSales(sql: Sql, ids: string[]) {
       blocked = "Сначала разберите предложенную редакцию";
     else if (
       approved &&
-      (!row.approved_at || revisionHash(row.content) !== row.content_hash)
+      (row.kind !== "proposal" || !row.approved_at || revisionHash(row.content) !== row.content_hash)
     )
       blocked = "Проверьте согласованную редакцию";
     else if (!Array.isArray(items) || !items.length || items.length > 100)
@@ -142,9 +139,26 @@ export async function saleViews(sql: Sql, role: string, orders: any[]) {
 
 export async function executeSale(sql: Sql, access: StaffAccess, c: any) {
   const orderId = identifier(c.orderId);
+  if (c.action === "work.assign") {
+    if (!(await salesInstalled(sql))) denied();
+    return reassignWork(sql,access,c,orderId);
+  }
   if (!access.enabled || !canExecuteSale(access.role, c.action))
     throw new DeskError(403, "SALE_DENIED", "Действие недоступно");
-  await assertEntityAccess(sql, access, "order", orderId);
+  if (access.role === "production") {
+    const job = await assignedJob(sql,access,orderId);
+    if (job.version !== c.workVersion) stale();
+    if (typeof c.reference !== "string" || !/^[А-Яа-яЁёA-Za-z0-9_\/-]{1,48}$/.test(c.reference)) denied();
+  } else {
+    const record = await sourceRecord(sql,access,"order",orderId);
+    if (c.action === "handoff") {
+      if (!record || c.salesperson !== record?.assignee_id || c.assignmentVersion !== record?.version) stale();
+      await checkTarget(sql,c.workerId,c.receiver,["production"]);
+      await checkTarget(sql,c.salesperson,record.operating_org,["seller"]);
+    }
+    if (c.action === "assign" || c.action === "handoff")
+      await checkTarget(sql,c.collector,record?.operating_org,["seller","director","god","accountant"]);
+  }
   if (!(await salesInstalled(sql)))
     throw new DeskError(503, "SALE_DISABLED", "Продажи OS ещё не подключены");
   const { key, id: ignored, ...input } = c;
@@ -171,63 +185,7 @@ export async function executeSale(sql: Sql, access: StaffAccess, c: any) {
       throw e;
     }
     if (c.action === "handoff") {
-      const target = identifier(c.assigneeId);
-      const clerk = (
-        await trx.raw(
-          'select id,metadata from "user" where id=? and deleted_at is null for share',
-          [target],
-        )
-      ).rows[0];
-      if (parseStaffAccess(clerk).role !== "production")
-        throw new DeskError(
-          403,
-          "WORKSHOP_REQUIRED",
-          "Назначьте действующего сотрудника производства",
-        );
-      const record = (
-        await trx.raw(
-          "select company_id from woodright_desk_record where entity_type='order' and entity_id=?",
-          [orderId],
-        )
-      ).rows[0];
-      if (!record)
-        throw new DeskError(
-          409,
-          "ASSIGNMENT_REQUIRED",
-          "Сначала завершите назначение заказа",
-        );
-      await saveRecord(
-        trx,
-        access.actorId,
-        "order",
-        orderId,
-        { assigneeId: target, companyId: record.company_id },
-        c.assignmentVersion,
-      );
-      sale.collector = access.actorId;
-    }
-    if (c.action === "assign") {
-      const user = (
-        await trx.raw(
-          'select id,metadata from "user" where id=? and deleted_at is null for share',
-          [identifier(c.collector)],
-        )
-      ).rows[0];
-      let target: StaffAccess | undefined;
-      try {
-        target = parseStaffAccess(user);
-      } catch (error) {
-        if (!(error instanceof DeskError)) throw error;
-      }
-      if (
-        !target?.enabled ||
-        !["seller", "director", "god", "accountant"].includes(target.role)
-      )
-        throw new DeskError(
-          403,
-          "SALE_ASSIGNMENT",
-          "Выберите действующего сотрудника с финансовым доступом",
-        );
+      await createWork(trx,access,orderId,c,sale);
     }
     const body = JSON.stringify(sale);
     await trx.raw(
