@@ -1,3 +1,4 @@
+import { greenwichCard, greenwichMatches } from "./greenwich-catalog"
 import { matchesCatalogArticle } from "./catalog-article-search"
 import { qualifiedNativeFamily } from "./qualified-native-family"
 import { resolveCatalogCardPrice } from "./catalog-card-price"
@@ -226,14 +227,14 @@ export function applyCatalogFilters(
   products: Record<string, unknown>[],
   state: CatalogFilterState
 ): Record<string, unknown>[] {
-  return products.filter(
-    (p) =>
-      matchesCatalogArticle(p, state.q ?? "") &&
-      matchesType(p, state.type) &&
-      matchesCategory(p, state.category) &&
-      matchesCollection(p, state.collection) &&
-      matchesPrice(p, state.priceMin, state.priceMax)
-  )
+  return products.flatMap((p): Record<string, unknown>[] => {
+    if (!matchesCatalogArticle(p, state.q ?? "") || !matchesType(p, state.type) ||
+        !matchesCategory(p, state.category) || !matchesCollection(p, state.collection)) return []
+    const rows = greenwichMatches(p, state)
+    if (!rows) return matchesPrice(p, state.priceMin, state.priceMax) ? [p] : []
+    if (!rows.length && (state.q || state.priceMin != null || state.priceMax != null)) return []
+    return [{ ...p, greenwich_matching_ids: rows.map(row => row.id) }]
+  })
 }
 
 /**
@@ -354,7 +355,7 @@ function facetsFromPools(
   )
 
   const prices = pools.price
-    .map((p) => finiteProductPrice(p))
+    .flatMap(p => greenwichMatches(p, { q: state.q })?.map(row => row.amount) ?? [finiteProductPrice(p)])
     .filter((v): v is number => v != null)
   const priceRange =
     prices.length > 0
@@ -397,9 +398,11 @@ export function buildAllCatalogFacets(
   const matchCollection = products.map((p) =>
     matchesCollection(p, state.collection)
   )
-  const matchPrice = products.map((p) =>
-    matchesPrice(p, state.priceMin, state.priceMax)
-  )
+  const matchPrice = products.map(p => {
+    const rows = greenwichMatches(p, state)
+    if (!rows) return matchesPrice(p, state.priceMin, state.priceMax)
+    return rows.length > 0 || (!state.q && state.priceMin == null && state.priceMax == null)
+  })
 
   const pick = (
     flags: boolean[]
@@ -460,6 +463,8 @@ export function sortDisplayEntries(
   if (!sort) return entries
   const copy = [...entries]
   const entryPrice = (e: DisplayEntry): number | null => {
+    const bed = greenwichCard(e.product)
+    if (bed) return bed.choice?.amount ?? null
     const fromGroup = e.displayGroup?.minPrice
     if (fromGroup != null) return fromGroup
     const p = getPrice(e.product)

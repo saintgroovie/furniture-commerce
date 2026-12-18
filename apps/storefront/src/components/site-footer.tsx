@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import type { ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { BespokeBadge } from "@/components/bespoke-badge"
@@ -17,7 +18,7 @@ const sectionImages = {
 } as const
 
 /** Shared buyer footer. Section identity follows the header's transition. */
-export function SiteFooter({ year }: { year: number }) {
+export function SiteFooter({ year, children }: { year: number; children?: ReactNode }) {
   const pathname = usePathname()
   const isProjects = pathname === "/partners" || pathname.startsWith("/partners/")
   const section = useSiteSection()
@@ -44,6 +45,8 @@ export function SiteFooter({ year }: { year: number }) {
           </div>
         </div>
       </section>
+
+      {children}
 
       <div className="wr-footer-navigation">
         <div className="wr-footer-grid">

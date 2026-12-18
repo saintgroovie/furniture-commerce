@@ -14,10 +14,12 @@ export function HomeHero() {
   preload(HERO_LCP, { as: "image", fetchPriority: "high" })
   const { hero } = homeCopy
   return (
-    <section className="hp-hero" aria-labelledby="hp-hero-title">
+    <section className="hp-hero hp-hero--catalog-home" aria-labelledby="hp-hero-title">
       <div className="hp-hero-plate">
-        <HomeHeroSlideshow slides={homeMedia.heroSlides} surface="HOME_HERO" />
-        <div className="hp-hero-scrim" aria-hidden="true" />
+        <div className="hp-hero-photo">
+          <HomeHeroSlideshow slides={homeMedia.heroSlides} surface="HOME_HERO" />
+          <div className="hp-hero-scrim" aria-hidden="true" />
+        </div>
         <div className="hp-hero-panel">
           <h1 id="hp-hero-title">{hero.h1}</h1>
           <CopyLines className="hp-hero-lead" lines={hero.lead} />

@@ -11,6 +11,9 @@
  * Как и там, карточка формы и аside всегда показаны рядом (аside — во всех
  * состояниях, "Состав заказа" — только когда есть загруженная корзина).
  */
+import { CartSummary } from "./cart-summary"
+import styles from "./audit-checkout.module.css"
+import { itemExecutionSpecs, itemThumbSrc, itemArticle, lineTotal } from "@/lib/cart/line-display"
 import type { ReactNode } from "react"
 import { useEffect, useState, useRef, useSyncExternalStore } from "react"
 import Link from "next/link"
@@ -19,19 +22,13 @@ import { emitCartUpdated } from "@/lib/cart/cart-events"
 import { getCart, updateCart, CART_NOT_FOUND } from "@/lib/api/cart"
 import { completeCart, prepareCheckoutForCompletion } from "@/lib/api/checkout"
 import { formatRub, getOrderDisplayNumber } from "@/lib/format"
-import { PackageIcon, ChecklistIcon } from "@/components/bespoke-help-icons"
+import { ChecklistIcon } from "@/components/bespoke-help-icons"
 import { checkoutCopy as copy } from "@/lib/woodright-copy"
 import { CopyLines } from "@/components/copy-lines"
 import { flatCopy } from "@/lib/format-ru-copy"
 import { mintOrderAccess } from "@/lib/woodright-order/api"
 import { presentBuyerCartLine } from "@/lib/product-title-presentation"
 import { emitLeadSubmitted } from "@/lib/analytics-goals"
-
-function checkoutLineTitle(item: Record<string, unknown>): string {
-  const presented = presentBuyerCartLine(item)
-  if (!presented) return "Без названия"
-  return presented.caption ? `${presented.base_title} · ${presented.caption}` : presented.base_title
-}
 
 type CheckoutState =
   | "empty_cart"
@@ -59,9 +56,12 @@ function useSessionCartId() {
   )
 }
 
-export function CheckoutForm() {
+export function CheckoutForm({ paymentNote }: { paymentNote: ReactNode }) {
   const isClient = useIsClient()
   const sessionCartId = useSessionCartId()
+  const [editing, setEditing] = useState(false)
+  const editRef = useRef<HTMLButtonElement>(null)
+  const emptyRef = useRef<HTMLParagraphElement>(null)
   const [cart, setCart] = useState<Record<string, unknown> | null>(null)
   const [errorMessage, setErrorMessage] = useState<string>("")
   const [orderNumber, setOrderNumber] = useState<string>("")
@@ -85,6 +85,7 @@ export function CheckoutForm() {
       .then((data: { cart?: Record<string, unknown> }) => {
         if (cancelled) return
         const c = data.cart ?? null
+        if (c && c.id !== sessionCartId) throw new Error()
         setCart(c)
         const items = (c?.items as unknown[]) ?? []
         if (!Array.isArray(items) || items.length === 0) {
@@ -121,16 +122,16 @@ export function CheckoutForm() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!cartId) return
+    if (!cartId || editing || submittingRef.current || cart?.id !== cartId || getCartIdFromSession() !== cartId) return
     if (state !== "ready" && state !== "validation_error" && state !== "server_error") return
-    if (submittingRef.current) return
     const form = e.currentTarget
     const name = (form.elements.namedItem("name") as HTMLInputElement)?.value?.trim() ?? ""
     const phone = (form.elements.namedItem("phone") as HTMLInputElement)?.value?.trim() ?? ""
     const email = (form.elements.namedItem("email") as HTMLInputElement)?.value?.trim()
     const address_1 = (form.elements.namedItem("address_1") as HTMLInputElement)?.value?.trim()
     const city = (form.elements.namedItem("city") as HTMLInputElement)?.value?.trim()
-    const country_code = (form.elements.namedItem("country_code") as HTMLInputElement)?.value?.trim() || "ru"
+    const country = (form.elements.namedItem("country_code") as HTMLInputElement)?.value?.trim().toLowerCase()
+    const country_code = !country || country === "россия" ? "ru" : country
 
     // Такие же обязательные поля, как в «Рассчитать проект»: имя и телефон.
     // Остальное (email, адрес, город) — необязательно, менеджер уточнит при звонке.
@@ -141,6 +142,8 @@ export function CheckoutForm() {
     if (nextNameError || nextPhoneError) {
       setState("validation_error")
       setErrorMessage(copy.validationError)
+      const firstError = form.elements.namedItem(nextNameError ? "name" : "phone")
+      if (firstError instanceof HTMLInputElement) firstError.focus()
       return
     }
 
@@ -206,7 +209,7 @@ export function CheckoutForm() {
   if (effectiveState === "empty_cart") {
     cardContent = (
       <>
-        <p className="bespoke-request-card-title">{copy.emptyCartTitle}</p>
+        <p ref={emptyRef} tabIndex={-1} className="bespoke-request-card-title">{copy.emptyCartTitle}</p>
         <CopyLines className="page-caption bespoke-request-card-caption" lines={copy.emptyCartBody} />
         <p className="nav-links">
           <Link href="/catalog">В каталог</Link>
@@ -219,6 +222,8 @@ export function CheckoutForm() {
     )
   } else if (effectiveState === "loading") {
     cardContent = <p className="info-text">Загружаем корзину…</p>
+  } else if (effectiveState === "server_error" && !cart) {
+    cardContent = <p role="alert">{errorMessage} <Link href="/cart">Вернуться в корзину</Link></p>
   } else if (effectiveState === "invalid_cart_state") {
     cardContent = (
       <>
@@ -262,17 +267,47 @@ export function CheckoutForm() {
     cardState = state === "validation_error" ? "error_validation" : state === "server_error" ? "error_server" : state
     cardContent = (
       <>
-        <h2 className="bespoke-request-card-title">{copy.formTitle}</h2>
-        <CopyLines className="page-caption bespoke-request-card-caption" lines={copy.formCaption} />
+        <section className={styles.summary} aria-labelledby="checkout-items">
+          <div className={styles.top}>
+            <h2 id="checkout-items">{copy.compositionTitle}</h2>
+            {!submitting && <button ref={editRef} type="button" className={styles.edit} onClick={() => setEditing(true)}>Изменить</button>}
+          </div>
+          <ul className="checkout-composition-list">
+            {items.map(item => {
+              const thumb = itemThumbSrc(item)
+              const specs = itemExecutionSpecs(item)
+              const article = itemArticle(item)
+              const presented = presentBuyerCartLine(item)
+              const qty = Number(item.quantity ?? 1)
+              const amount = lineTotal(item, qty)
+              return (
+                <li key={String(item.id)}>
+                  <div>{thumb && <img src={thumb} width={76} height={76} alt="" />}</div>
+                  <div>
+                    <strong>{presented?.base_title || "Товар"}</strong>
+                    {presented?.caption && <small>{presented.caption}</small>}
+                    {specs.length > 0 && <small>{specs.map(s => s.label + ": " + s.value).join(" · ")}</small>}
+                    {article && <small>Арт. {article}</small>}
+                    <small>{qty} шт.{amount != null && Number.isFinite(amount) ? " · " + formatRub(amount) : ""}</small>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+        <h2 className="bespoke-request-card-title">Контакты</h2>
 
-        <form onSubmit={handleSubmit} data-state={cardState} className="form-stack bespoke-form">
+        <form onSubmit={handleSubmit} onInvalidCapture={event => {
+          const optional = (event.target as HTMLElement).closest("details")
+          if (optional) optional.open = true
+        }} data-state={cardState} className={`form-stack bespoke-form ${styles.fields}`}>
           <div className="form-field">
             <label htmlFor="checkout-name">
               {copy.fields.name}
               <span className="form-required-mark" aria-hidden="true"> *</span>
             </label>
             <input
-              id="checkout-name"
+              id="checkout-name" autoComplete="name"
               name="name"
               type="text"
               placeholder={copy.placeholders.name}
@@ -292,7 +327,7 @@ export function CheckoutForm() {
               <span className="form-required-mark" aria-hidden="true"> *</span>
             </label>
             <input
-              id="checkout-phone"
+              id="checkout-phone" autoComplete="tel"
               name="phone"
               type="tel"
               placeholder={copy.placeholders.phone}
@@ -306,27 +341,33 @@ export function CheckoutForm() {
             )}
           </div>
 
-          <div className="form-field">
-            <label htmlFor="checkout-email">{copy.fields.email}</label>
-            <input id="checkout-email" name="email" type="email" placeholder={copy.placeholders.email} disabled={submitting} />
-          </div>
+          <details className={styles.optional}>
+            <summary>Добавить адрес и email</summary>
+            <div className="form-field">
+              <label htmlFor="checkout-email">{copy.fields.email}</label>
+              <input id="checkout-email" autoComplete="email" name="email" type="email" placeholder={copy.placeholders.email} disabled={submitting} />
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="checkout-address">{copy.fields.address}</label>
-            <input id="checkout-address" name="address_1" type="text" placeholder={copy.placeholders.address} disabled={submitting} />
-          </div>
+            <div className="form-field">
+              <label htmlFor="checkout-address">{copy.fields.address}</label>
+              <input id="checkout-address" autoComplete="street-address" name="address_1" type="text" placeholder={copy.placeholders.address} disabled={submitting} />
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="checkout-city">{copy.fields.city}</label>
-            <input id="checkout-city" name="city" type="text" placeholder={copy.placeholders.city} disabled={submitting} />
-          </div>
+            <div className="form-field">
+              <label htmlFor="checkout-city">{copy.fields.city}</label>
+              <input id="checkout-city" autoComplete="address-level2" name="city" type="text" placeholder={copy.placeholders.city} disabled={submitting} />
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="checkout-country">{copy.fields.country}</label>
-            <input id="checkout-country" name="country_code" type="text" defaultValue="ru" disabled={submitting} />
-          </div>
+            <div className="form-field">
+              <label htmlFor="checkout-country">{copy.fields.country}</label>
+              <input id="checkout-country" autoComplete="country" name="country_code" type="text" defaultValue="Россия" pattern="Россия|россия|РОССИЯ|[A-Za-z]{2}" title="Россия или двухбуквенный код страны" disabled={submitting} />
+            </div>
 
-          <CopyLines className="checkout-payment-clarity" lines={copy.paymentClarity} />
+          </details>
+          {total != null && Number.isFinite(total) && (
+            <p className={styles.total}>Итого <span>{formatRub(total)}</span></p>
+          )}
+          {paymentNote}
           <CopyLines className="checkout-legal-note" lines={copy.legalNote} />
           <p className="checkout-legal-links">
             <Link href="/privacy">{copy.legalPrivacyLabel}</Link>
@@ -347,32 +388,26 @@ export function CheckoutForm() {
   }
 
   return (
-    <div className="bespoke-request-layout">
+    <>
+    {editing && <CartSummary onReturn={next => {
+      setEditing(false)
+      if (next === null || (Array.isArray(next.items) && next.items.length === 0)) {
+        setCart(null)
+        setState("empty_cart")
+        requestAnimationFrame(() => emptyRef.current?.focus())
+        return
+      }
+      if (next.id !== cartId || !Array.isArray(next.items)) {
+        setState("invalid_cart_state")
+        return
+      }
+      setCart(next)
+      requestAnimationFrame(() => editRef.current?.focus())
+    }} />}
+    <div className={editing ? styles.hidden : "bespoke-request-layout"}>
       <div className="bespoke-request-card" data-state={cardState}>{cardContent}</div>
 
       <aside className="bespoke-request-help">
-        {items.length > 0 && (
-          <div className="bespoke-request-help-section">
-            <div className="bespoke-request-help-section-header">
-              <span className="bespoke-request-help-icon">
-                <PackageIcon />
-              </span>
-              <h2>{copy.compositionTitle}</h2>
-            </div>
-            <ul className="checkout-composition-list">
-              {items.map((item) => (
-                <li key={String(item.id)} className="checkout-composition-item">
-                  <span>{checkoutLineTitle(item)}</span>
-                  <span>× {Number((item as { quantity?: number }).quantity ?? 1)}</span>
-                </li>
-              ))}
-            </ul>
-            {total != null && !Number.isNaN(total) && (
-              <p className="checkout-composition-total">Итого: {formatRub(total)}</p>
-            )}
-          </div>
-        )}
-
         <div className="bespoke-request-help-section">
           <div className="bespoke-request-help-section-header">
             <span className="bespoke-request-help-icon">
@@ -390,5 +425,6 @@ export function CheckoutForm() {
         <CopyLines className="page-caption" lines={copy.asideCaption} />
       </aside>
     </div>
+    </>
   )
 }

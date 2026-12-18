@@ -2,7 +2,7 @@
 
 /**
  * Cart UI: grouped Woodright / Woodright Kids rows, totals, checkout CTA.
- * Data: client-only via getCartIdFromSession + getCart / removeLineItem.
+ * Data: client-only via getCartIdFromSession + getCart / setLineQuantity / removeLineItem.
  * Kids grouping: `isKidsCartLineItem` on the cart payload (no catalog fan-out).
  *
  * Визуально страница переиспользует классы «Оформления заказа» / «Заявки на
@@ -11,81 +11,26 @@
  * («Что дальше»). Группировка Woodright / Woodright Kids сохранена внутри
  * карточки как секции с прежними заголовками.
  */
-import { useEffect, useState, useSyncExternalStore } from "react"
+import styles from "./audit-checkout.module.css"
+import { cartProductHref } from "@/lib/greenwich-choice"
+import { itemExecutionSpecs, itemThumbSrc, lineTotal, itemArticle } from "@/lib/cart/line-display"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { getCartIdFromSession, clearCartIdFromSession } from "@/lib/cart/session"
 import { countCartItems, emitCartUpdated } from "@/lib/cart/cart-events"
-import { getCart, removeLineItem, CART_NOT_FOUND } from "@/lib/api/cart"
+import { getCart, setLineQuantity, removeLineItem, CART_NOT_FOUND } from "@/lib/api/cart"
 import { formatRub } from "@/lib/format"
-import { resolveStorefrontProductImageSrc } from "@/lib/product-images"
 import { isKidsCartLineItem } from "@/lib/kids"
 import { ChecklistIcon } from "@/components/bespoke-help-icons"
-import { actions, cartCopy, pdpCopy } from "@/lib/woodright-copy"
+import { actions, cartCopy } from "@/lib/woodright-copy"
 import { CopyLines } from "@/components/copy-lines"
 import { flatCopy } from "@/lib/format-ru-copy"
 import { presentBuyerCartLine } from "@/lib/product-title-presentation"
 
 type CartViewState = "loading" | "empty" | "ready" | "mutating" | "error" | "invalid_state"
 
-type ExecutionSpec = { label: string; value: string }
-
-function lineTotal(item: Record<string, unknown>, qty: number): number | null {
-  const total = (item as { total?: number }).total
-  if (total != null) return Number(total)
-  const subtotal = (item as { subtotal?: number }).subtotal
-  if (subtotal != null) return Number(subtotal)
-  const unitPrice = (item as { unit_price?: number }).unit_price
-  if (unitPrice != null) return Number(unitPrice) * qty
-  return null
-}
-
-/** Миниатюра: фото выбранного исполнения из metadata, иначе — thumbnail товара.
-    Всегда через resolveStorefrontProductImageSrc: Medusa хранит пути вида
-    `/static/…` (или абсолютные `:9000/static/…`) — на origin :3002 они не
-    существуют, их нужно переписать в same-origin `/product-static/…`. */
-function itemThumbSrc(item: Record<string, unknown>): string | null {
-  const meta = (item.metadata ?? {}) as Record<string, unknown>
-  const fromExecution = meta.execution_image
-  if (typeof fromExecution === "string" && fromExecution.trim()) {
-    return resolveStorefrontProductImageSrc(fromExecution.trim())
-  }
-  const thumb = item.thumbnail
-  if (typeof thumb === "string" && thumb.trim()) {
-    return resolveStorefrontProductImageSrc(thumb.trim())
-  }
-  return null
-}
-
-/** Спецификация исполнения («Исполнение: …», «Цвет: Молочный») из metadata. */
-function itemExecutionSpecs(item: Record<string, unknown>): ExecutionSpec[] {
-  const meta = (item.metadata ?? {}) as Record<string, unknown>
-  const raw = meta.execution_specs
-  const specs = (Array.isArray(raw) ? raw : []).filter(
-    (s): s is ExecutionSpec =>
-      s != null &&
-      typeof s === "object" &&
-      typeof (s as ExecutionSpec).label === "string" &&
-      typeof (s as ExecutionSpec).value === "string"
-  )
-  /* Материальное исполнение: сервер пишет авторитетный label в line metadata —
-     показываем его, даже если специфика PDP не попала в execution_specs. */
-  const materialLabel = meta.material_execution_label
-  if (
-    typeof materialLabel === "string" &&
-    materialLabel.trim() &&
-    !specs.some((s) => s.label === pdpCopy.materialTierLabel)
-  ) {
-    return [{ label: pdpCopy.materialTierLabel, value: materialLabel.trim() }, ...specs]
-  }
-  return specs
-}
-
-function itemArticle(item: Record<string, unknown>): string | null {
-  const sku = (item as { variant_sku?: string }).variant_sku
-  return typeof sku === "string" && sku.trim() ? sku.trim() : null
-}
-
 type CartSummaryProps = {
+  onReturn?: (cart: Record<string, unknown> | null) => void
   /** Server-known empty vs loading: avoids SSR «Загружаем корзину…» with no cookie. */
   initialViewState?: Extract<CartViewState, "loading" | "empty">
 }
@@ -106,12 +51,14 @@ function useSessionCartId() {
   )
 }
 
-export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) {
+export function CartSummary({ onReturn, initialViewState = "loading" }: CartSummaryProps) {
   const isClient = useIsClient()
   const sessionCartId = useSessionCartId()
   const [cart, setCart] = useState<Record<string, unknown> | null>(null)
   const [viewState, setViewState] = useState<CartViewState>(initialViewState)
   const [resolvedCartId, setResolvedCartId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const lock = useRef(false)
   const [mutating, setMutating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -127,6 +74,7 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
         setResolvedCartId(sessionCartId)
         const c = data.cart ?? null
         const items = (c?.items as unknown[]) ?? []
+        if (c && c.id !== sessionCartId) throw new Error()
         if (!c || !Array.isArray(items) || items.length === 0) {
           setCart(null)
           setViewState("empty")
@@ -162,23 +110,35 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
         ? "loading"
         : viewState
 
-  async function handleRemove(cartId: string, lineId: string) {
+  async function changeLine(cartId: string, lineId: string, quantity: number | null) {
+    if (lock.current || getCartIdFromSession() !== cartId) return
+    lock.current = true
     setMutating(true)
+    setRemoving(null)
     setError(null)
     try {
-      await removeLineItem(cartId, lineId)
-      /* DELETE parent omits product.metadata; one lean getCart keeps Kids grouping. */
-      const data = await getCart(cartId)
-      const c = data.cart ?? null
-      setCart(c)
-      emitCartUpdated({ count: countCartItems(c) ?? 0 })
-      const items = (c?.items as unknown[]) ?? []
-      if (!Array.isArray(items) || items.length === 0) {
-        setViewState("empty")
-      }
+      if (quantity === null) await removeLineItem(cartId, lineId)
+      else await setLineQuantity(cartId, lineId, quantity)
     } catch {
-      setError(flatCopy(cartCopy.removeError))
+      setError(quantity === null ? flatCopy(cartCopy.removeError) : "Не удалось подтвердить количество. Проверьте состав корзины.")
+    }
+    // A timed-out POST may have succeeded. Always reconcile before enabling checkout.
+    try {
+      const { cart: next } = await getCart(cartId)
+      if (getCartIdFromSession() !== cartId) return
+      if (next?.id !== cartId || !Array.isArray(next.items)) throw new Error()
+      setCart(next)
+      emitCartUpdated({ count: countCartItems(next) ?? 0 })
+      setViewState(next.items.length ? "ready" : "empty")
+      const actual = next.items.find((line: { id: string }) => line.id === lineId)
+      if (quantity === null ? !!actual : actual?.quantity !== quantity) {
+        setError("Изменение не подтверждено. Показан актуальный состав корзины.")
+      } else setError(null)
+    } catch {
+      setError("Обновите страницу, чтобы сверить состав корзины.")
+      setViewState("error")
     } finally {
+      lock.current = false
       setMutating(false)
     }
   }
@@ -204,11 +164,11 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
 
   function cardShell(state: string, children: React.ReactNode) {
     return (
-      <div className="bespoke-request-layout">
+      <div className={onReturn ? styles.inline : "bespoke-request-layout"}>
         <div className="bespoke-request-card" data-state={state}>
           {children}
         </div>
-        {aside}
+        {!onReturn && state !== "empty" && aside}
       </div>
     )
   }
@@ -254,7 +214,11 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
         <p className="bespoke-request-card-title">{cartCopy.emptyTitle}</p>
         <CopyLines className="page-caption bespoke-request-card-caption" lines={cartCopy.emptyBody} />
         <p className="nav-links">
-          <Link href="/catalog">{actions.viewCatalog}</Link>
+          {onReturn && (
+            <button type="button" className="btn btn-secondary" disabled={mutating}
+              onClick={() => onReturn(null)}>Вернуться к оформлению</button>
+          )}
+          <Link className="btn btn-primary" href="/catalog">{actions.viewCatalog}</Link>
           <Link href="/bespoke/request">{actions.discussProject}</Link>
         </p>
       </>
@@ -280,33 +244,21 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
     const specs = itemExecutionSpecs(item)
     const article = itemArticle(item)
     const total = lineTotal(item, qty)
-    const productId = (item as { product_id?: string }).product_id
-    const variantId = typeof item.variant_id === "string" ? item.variant_id : ""
-    const productHref = productId
-      ? `/product/${encodeURIComponent(productId)}${variantId ? `?variant=${encodeURIComponent(variantId)}` : ""}`
-      : "#"
+    const productHref = cartProductHref(item, specs)
     const presented = presentBuyerCartLine(item)
     return (
-      <li key={lineId} className="cart-line">
+      <li key={lineId} className={`cart-line ${styles.line}`}>
         {thumbSrc ? (
-          <Link
-            href={productHref}
-            className="cart-line-thumb"
-            tabIndex={-1}
-            aria-hidden="true"
-          >
+          <span className="cart-line-thumb">
             <img src={thumbSrc} alt="" loading="lazy" />
-          </Link>
+          </span>
         ) : (
           <span className="cart-line-thumb cart-line-thumb-empty" aria-hidden="true" />
         )}
         <div className="cart-line-info">
-          <Link
-            href={productHref}
-            className="cart-line-title"
-          >
-            {presented?.base_title || "Товар"}
-          </Link>
+          {onReturn || productHref === "#" ?
+            <strong className="cart-line-title">{presented?.base_title || "Товар"}</strong> :
+            <Link href={productHref} className="cart-line-title">{presented?.base_title || "Товар"}</Link>}
           {presented?.caption ? (
             <span className="cart-line-choice">{presented.caption}</span>
           ) : null}
@@ -318,22 +270,34 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
               ].join(" · ")}
             </span>
           )}
+          <div className={styles.quantity} role="group" aria-label={`Количество · ${presented?.base_title ?? "Товар"} ${article ?? ""}`}>
+            <button type="button" aria-label="Уменьшить на один" disabled={mutating || qty <= 1}
+              onClick={() => changeLine(cartId, lineId, qty - 1)}>−</button>
+            <span aria-live="polite">{qty} шт.</span>
+            <button type="button" aria-label="Увеличить на один" disabled={mutating || !Number.isSafeInteger(qty + 1)}
+              onClick={() => changeLine(cartId, lineId, qty + 1)}>+</button>
+          </div>
           <span className="cart-line-qty-price">
-            {qty} шт.
             {total != null && !Number.isNaN(total) && (
-              <> · {formatRub(total)}</>
+              <>{formatRub(total)}</>
             )}
           </span>
         </div>
         <button
           type="button"
-          className="btn-remove"
+          className={styles.remove}
           aria-label={cartCopy.removeItemLabel}
           disabled={mutating}
-          onClick={() => handleRemove(cartId, lineId)}
+          aria-expanded={removing === lineId}
+          onClick={() => setRemoving(removing === lineId ? null : lineId)}
         >
           ×
         </button>
+        {removing === lineId && <div className={styles.confirm}>
+          <span>Убрать товар из корзины?</span>
+          <button type="button" onClick={() => setRemoving(null)}>Отмена</button>
+          <button type="button" onClick={() => changeLine(cartId, lineId, null)}>Убрать</button>
+        </div>}
       </li>
     )
   }
@@ -360,7 +324,7 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
         )}
 
         {cartTotal > 0 && !Number.isNaN(cartTotal) && (
-          <div className="cart-total">
+          <div className="cart-total" aria-live="polite">
             <span>{cartCopy.total}</span>
             <span>{formatRub(cartTotal)}</span>
           </div>
@@ -369,9 +333,9 @@ export function CartSummary({ initialViewState = "loading" }: CartSummaryProps) 
         {mutating && <p className="note">{cartCopy.updating}</p>}
         {error && <div className="form-alert-error" role="alert">{error}</div>}
 
-        <Link href="/checkout" className="btn btn-primary bespoke-submit-btn">
-          {actions.checkout}
-        </Link>
+        {!mutating && (onReturn
+          ? <button type="button" className="btn btn-primary bespoke-submit-btn" onClick={() => onReturn(cart)}>К оформлению</button>
+          : <Link href="/checkout" className="btn btn-primary bespoke-submit-btn">{actions.checkout}</Link>)}
       </div>
     </>
   )

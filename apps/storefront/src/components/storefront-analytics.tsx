@@ -73,6 +73,10 @@ export function StorefrontAnalytics({
 }: Props) {
   const pathname = usePathname()
   const [consent, setConsent] = useState<YmConsent | null>(initialConsent)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const firstChoiceButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
   const loaded = useRef(false)
   const lastHit = useRef<string | null>(null)
 
@@ -103,7 +107,20 @@ export function StorefrontAnalytics({
     window.ym?.(id, "hit", window.location.href)
   }, [consent, counterId, pathname])
 
+  useEffect(() => {
+    if (returnFocus.current && consent !== null && !settingsOpen) {
+      returnFocus.current = false
+      settingsButton.current?.focus()
+    }
+  }, [consent, settingsOpen])
+
+  useEffect(() => {
+    if (settingsOpen) firstChoiceButton.current?.focus()
+  }, [settingsOpen])
+
   function choose(next: YmConsent) {
+    returnFocus.current = true
+    setSettingsOpen(false)
     writeYmConsentToDocument(next)
     if (next === "0") {
       teardownYandexMetrika(counterId, window, document)
@@ -114,29 +131,17 @@ export function StorefrontAnalytics({
     setConsent(next)
   }
 
-  if (consent === "0") {
+  if (consent !== null && !settingsOpen) {
     return (
       <p className="analytics-consent-revoke">
         <button
+          ref={settingsButton}
           type="button"
           className="analytics-consent-revoke-btn"
-          onClick={() => choose("1")}
+          aria-expanded={false}
+          onClick={() => setSettingsOpen(true)}
         >
-          {analyticsConsentCopy.accept}
-        </button>
-      </p>
-    )
-  }
-
-  if (consent === "1") {
-    return (
-      <p className="analytics-consent-revoke">
-        <button
-          type="button"
-          className="analytics-consent-revoke-btn"
-          onClick={() => choose("0")}
-        >
-          {analyticsConsentCopy.turnOff}
+          Настройки cookie
         </button>
       </p>
     )
@@ -144,6 +149,7 @@ export function StorefrontAnalytics({
 
   return (
     <div
+      id="analytics-consent-panel"
       className="analytics-consent"
       role="region"
       aria-label={analyticsConsentCopy.regionLabel}
@@ -156,10 +162,17 @@ export function StorefrontAnalytics({
         <p className="analytics-consent-more">
           <Link href="/cookies">{analyticsConsentCopy.cookiesLink}</Link>
         </p>
+        {consent !== null ? (
+          <button type="button" className="analytics-consent-revoke-btn" onClick={() => {
+            returnFocus.current = true
+            setSettingsOpen(false)
+          }}>Закрыть настройки</button>
+        ) : null}
         <div className="analytics-consent-actions">
           <button
+            ref={firstChoiceButton}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-secondary"
             onClick={() => choose("1")}
           >
             {analyticsConsentCopy.accept}

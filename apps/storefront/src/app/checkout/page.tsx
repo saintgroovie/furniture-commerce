@@ -19,13 +19,11 @@ export default function CheckoutPage() {
           <br />
           {checkoutCopy.lead[1]}
         </p>
-        <CopyLines
-          className="checkout-payment-clarity checkout-payment-clarity-page"
-          lines={checkoutCopy.paymentClarity}
-        />
       </div>
 
-      <CheckoutForm />
+      <CheckoutForm paymentNote={
+        <CopyLines className="checkout-payment-clarity" lines={checkoutCopy.paymentClarity} />
+      } />
     </div>
   )
 }
