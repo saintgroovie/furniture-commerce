@@ -11,7 +11,7 @@ const initials = (value) =>
     .join("")
     .toUpperCase();
 export const stageLabels = {
-  new: "Новый",
+  new: "Не начато",
   needs_confirmation: "Требует подтверждения",
   specification_in_progress: "Уточнение спецификации",
   awaiting_customer_approval: "Ждём согласования",
@@ -24,27 +24,30 @@ export const stageLabels = {
   canceled: "Отменён",
 };
 const paymentLabels = {
-  not_paid: "Не оплачен",
-  awaiting: "Ожидает оплаты",
-  authorized: "Авторизован",
-  partially_authorized: "Частично авторизован",
-  captured: "Оплачен",
-  partially_captured: "Частично оплачен",
-  refunded: "Возвращён",
+  not_paid: "Не оплачено",
+  awaiting: "Ожидается оплата",
+  // The storefront can authorize a manual payment without receiving any money.
+  authorized: "Поступление не подтверждено",
+  partially_authorized: "Часть суммы согласована, поступление не подтверждено",
+  captured: "Оплачено",
+  partially_captured: "Частично оплачено",
+  refunded: "Средства возвращены",
   partially_refunded: "Частичный возврат",
-  canceled: "Отменён",
-  requires_action: "Нужно действие",
+  canceled: "Оплата отменена",
+  requires_action: "Нужно подтверждение",
 };
 const deliveryLabels = {
-  not_fulfilled: "Не передан",
-  partially_fulfilled: "Частично подготовлен",
-  fulfilled: "Подготовлен",
-  partially_shipped: "Частично отправлен",
-  shipped: "Отправлен",
-  partially_delivered: "Частично доставлен",
-  delivered: "Доставлен",
-  canceled: "Отменена",
+  not_fulfilled: "Не начата",
+  partially_fulfilled: "Часть заказа подготовлена",
+  fulfilled: "Заказ подготовлен",
+  partially_shipped: "Часть заказа отправлена",
+  shipped: "Заказ отправлен",
+  partially_delivered: "Часть заказа доставлена",
+  delivered: "Доставлено",
+  canceled: "Доставка отменена",
 };
+const statusText = (labels, code) =>
+  Object.hasOwn(labels, code) ? labels[code] : "Статус не указан";
 const requestLabels = {
   new: "Новое",
   contacted: "Связались",
@@ -180,18 +183,12 @@ export function projectLive(
       source: o.metadata?.woodright_os?.request_id ? "Заявка Woodright OS" : contact?.channel || "",
       contactUnavailable: Boolean(mayReadContacts(features.access) && !o.is_draft_order && !contact),
       stage: process
-        ? stageLabels[process.current_stage] || process.current_stage
+        ? statusText(stageLabels, process.current_stage)
         : "Не начато",
       stageCode: process?.current_stage ?? null,
       processVersion: process?.version ?? null,
-      payment:
-        paymentLabels[o.payment_status] ||
-        text(o.payment_status) ||
-        "Не указан",
-      delivery:
-        deliveryLabels[o.fulfillment_status] ||
-        text(o.fulfillment_status) ||
-        "Не указана",
+      payment: statusText(paymentLabels, o.payment_status),
+      delivery: statusText(deliveryLabels, o.fulfillment_status),
       currency: text(o.currency_code).toUpperCase(),
       totalMinor: o.total == null ? null : Math.round(Number(o.total) * 100),
       requestId: text(o.metadata?.woodright_os?.request_id),

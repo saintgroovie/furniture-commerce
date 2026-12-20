@@ -506,43 +506,45 @@ export function StaffDirectory({
                           {row.name}
                         </button>
                       </h3>
-                      <p>{row.position || "Должность не указана"}</p>
+                      <p>
+                        {row.position || "Должность не указана"}
+                        <span className="staff-card-org">
+                          {STAFF_ORGANIZATIONS[row.organization] ||
+                            (row.kind === "profile" ? "Без организации" : "Организация не указана")}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="staff-card-email">
+                    <EnvelopeSimple size={17} aria-hidden="true" />
+                    <div>
+                      {row.email ? (
+                        <a href={staffMailto(row.email)}>{row.email}</a>
+                      ) : (
+                        <span className="muted">Почта не указана</span>
+                      )}
+                      {row.email && !row.email_verified && (
+                        <small className="staff-email-unconfirmed">
+                          Адрес не подтверждён
+                        </small>
+                      )}
                     </div>
                   </div>
                   <div className="staff-card-tags">
-                    <Badge>
-                      {STAFF_ORGANIZATIONS[row.organization] ||
-                        (row.kind === "profile"
-                          ? "Без организации"
-                          : "Организация не указана")}
-                    </Badge>
                     {row.status === "archived" ? (
                       <Badge>Архив</Badge>
                     ) : (
-                      <Badge
-                        tone={access.code === "open" ? "success" : "neutral"}
-                      >
+                      <Badge tone={access.code === "open" ? "positive" : "neutral"}>
                         {access.label}
                       </Badge>
                     )}
-                  </div>
-                  <div className="staff-card-email">
-                    <EnvelopeSimple size={17} />
-                    {row.email ? (
-                      <a href={staffMailto(row.email)}>{row.email}</a>
-                    ) : (
-                      <span className="muted">Почта не указана</span>
+                    {row.status === "archived" && !row.userId && (
+                      <span>{access.label}</span>
+                    )}
+                    {row.userId && (access.code !== "no_role" || row.status === "archived") && (
+                      <span>{ROLE_LABELS[row.access?.role] || "Роль не назначена"}</span>
                     )}
                   </div>
-                  {row.email && !row.email_verified && (
-                    <small className="staff-email-unconfirmed">
-                      Адрес не подтверждён
-                    </small>
-                  )}
-                  <p className="staff-card-role">
-                    {ROLE_LABELS[row.access?.role] ||
-                      (row.userId ? "Роль не назначена" : "Профиль без учётки")}
-                  </p>
                   <div className="staff-card-actions">
                     <Button
                       variant="secondary"

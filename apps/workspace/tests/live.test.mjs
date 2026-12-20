@@ -198,8 +198,8 @@ test("live projection does not fabricate CRM, due dates, invoice or payment fact
   );
   assert.equal(data.requests[0].due, "");
   assert.equal(data.requests[0].status, "paid");
-  assert.equal(data.orders[0].payment, "Не оплачен");
-  assert.equal(data.orders[0].delivery, "Доставлен");
+  assert.equal(data.orders[0].payment, "Не оплачено");
+  assert.equal(data.orders[0].delivery, "Доставлено");
   assert.equal(data.orders[0].totalMinor, 1200055);
   assert.equal(data.orders[0].personId, "");
   assert.deepEqual(data.invoices, []);
@@ -381,4 +381,37 @@ test("1C mapping is required and mismatched receipt never confirms an invoice", 
       ),
     /не подтвердила/,
   );
+});
+
+const presentOrder = (order = {}, shipping = {}, role = "seller", duplicate = false) => {
+  const row = { id: "o", sales_channel: { name: "Default Sales Channel" }, ...shipping };
+  return projectLive({
+    orders: { orders: [{ id: "o", ...order }] },
+    processes: { order_processes: [{ order_id: "o", current_stage: "new" }] },
+    shipping: { orders: duplicate ? [row, row] : [row] },
+  }, { email: "staff@example.test" }, { shipping: { ok: true } }, {},
+  { access: { role, pages: ["orders", "people"] } }).orders[0];
+};
+test("source label requires a completed cart on the same visible order", () => {
+  const linked = { cart: { completed_at: "2026-12-04T19:51:00Z" } };
+  assert.equal(presentOrder().source, "Источник не указан");
+  assert.equal(presentOrder({}, linked).source, "Через корзину");
+  assert.equal(presentOrder({}, { cart: { completed_at: "bad" } }).source, "Источник не указан");
+  assert.equal(presentOrder({}, { ...linked, id: "other" }).source, "");
+  assert.equal(presentOrder({}, linked, "seller", true).source, "");
+  for (const role of ["production", "accountant", "unknown"])
+    assert.equal(presentOrder({}, linked, role).source, "");
+  assert.equal(presentOrder({ metadata: { woodright_os: { request_id: "r" } } }, linked).source, "Заявка Woodright OS");
+  assert.equal(presentOrder({}, { sales_channel: { name: "Салон" } }).source, "Салон");
+  assert.doesNotMatch(JSON.stringify(presentOrder({}, linked)), /completed_at|19:51|Default Sales Channel/);
+});
+test("authorization does not claim receipt of funds or fulfillment", () => {
+  const row = presentOrder({ payment_status: "authorized", fulfillment_status: "not_fulfilled" });
+  assert.equal(row.payment, "Поступление не подтверждено");
+  assert.equal(row.stage, "Не начато");
+  assert.equal(row.stageCode, "new");
+  assert.equal(row.delivery, "Не начата");
+  assert.equal(presentOrder({ payment_status: "captured" }).payment, "Оплачено");
+  assert.equal(presentOrder({ payment_status: "partially_captured" }).payment, "Частично оплачено");
+  assert.equal(presentOrder({ payment_status: "other" }).payment, "Статус не указан");
 });
