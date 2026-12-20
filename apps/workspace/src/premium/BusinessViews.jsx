@@ -65,7 +65,7 @@ const typeLabel = {
   BESPOKE: "По проекту",
 };
 const tone = (s) =>
-  ["done", "published", "Оплачен", "Готов к передаче"].includes(s)
+  ["done", "published", "Оплачено", "Готов к передаче"].includes(s)
     ? "positive"
     : ["waiting", "Не запланирована", "Согласовывается"].includes(s)
       ? "waiting"
@@ -438,6 +438,10 @@ export function ObjectList({ kind, data, go, openPanel }) {
   const queue = kind === "requests" || kind === "orders";
   const workshop = data.access?.role === "production";
   const workerLabel = (row) => row.assignmentKnown && row.assignee === "Вы" ? "Вы" : "Нет данных";
+  const state = data.sourceStates?.[kind];
+  const unavailable = queue && (state?.ok === false || state?.restricted);
+  const complete = !queue || (state?.ok === true && !state.restricted &&
+    !state.truncated && state.count === source.length && state.total === source.length);
   const rows = source.filter((r) => {
     const person = data.people.find((p) => p.id === r.personId),
       text = `${r.id} ${r.title || r.name} ${r.sku || ""} ${person?.name || ""}`;
@@ -471,6 +475,12 @@ export function ObjectList({ kind, data, go, openPanel }) {
       text.toLowerCase().includes(query.toLowerCase())
     );
   });
+  const filtered = query !== "" || filter !== "all" || (queue && assigneeFilter !== "all");
+  const clearFilters = () => {
+    setQuery("");
+    setFilter("all");
+    setAssigneeFilter("all");
+  };
   const assigneeControl = (data.capabilities.assignments &&
         ["people", "requests", "orders"].includes(kind) && (
           <Field label={queue ? "Ответственный" : "Показать по ответственному"}>
@@ -486,7 +496,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
         )
   );
   return (
-    <div className={queue ? "standard-page record-queue" : "standard-page"}>
+    <div className={queue ? "standard-page record-queue" : "standard-page"} data-queue={queue ? kind : undefined}>
       <PageHeading
         title={c.title}
         kicker={
@@ -541,7 +551,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
         items={c.tabs.map(([value, label]) => ({
           value,
           label,
-          count: value === "all" ? source.length : undefined,
+          count: value === "all" && complete ? source.length : undefined,
         }))}
         value={filter}
         onChange={setFilter}
@@ -552,7 +562,7 @@ export function ObjectList({ kind, data, go, openPanel }) {
           <MagnifyingGlass size={18} />
           <input
             aria-label={`Поиск: ${c.title}`}
-            placeholder={`Найти ${kind === "people" ? "человека" : kind === "companies" ? "компанию" : kind === "orders" ? "заказ" : kind === "products" ? "товар" : "запись"}`}
+            placeholder={`Найти ${kind === "requests" ? "по имени или тексту" : kind === "people" ? "человека" : kind === "companies" ? "компанию" : kind === "orders" ? "заказ" : kind === "products" ? "товар" : "запись"}`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -566,28 +576,35 @@ export function ObjectList({ kind, data, go, openPanel }) {
           </label>
         )}
         {queue && assigneeControl}
-        <span className="muted small">Найдено: {rows.length}</span>
+        {queue ? (
+          <div className="queue-result" role="status">
+            {unavailable ? <span>Список недоступен</span>
+              : !complete ? <span>Неполный список · загружено {source.length}{filtered && ` · найдено ${rows.length}`}</span>
+              : filtered ? <span>Найдено: {rows.length} из {source.length}</span>
+              : <span className="queue-total">Всего: {source.length}</span>}
+            {filtered && rows.length > 0 && <button type="button" className="inline-link" onClick={clearFilters}>Сбросить</button>}
+          </div>
+        ) : <span className="muted small">Найдено: {rows.length}</span>}
       </div>
       {!rows.length ? (
         <Empty
           title={
-            !source.length
+            !complete ? (unavailable ? "Не удалось загрузить записи" : "Нет совпадений среди загруженных записей")
+              : !source.length
               ? `${c.title}: записей пока нет`
               : "Ничего не найдено"
           }
           text={
-            !source.length
+            !complete ? "Обновите страницу для повторной загрузки."
+              : !source.length
               ? "Рабочая система вернула пустой список."
               : "Измените поиск или фильтр."
           }
           action={
-            query || filter !== "all" ? (
+            filtered ? (
               <Button
                 variant="secondary"
-                onClick={() => {
-                  setQuery("");
-                  setFilter("all");
-                }}
+                onClick={clearFilters}
               >
                 Сбросить фильтры
               </Button>
@@ -689,14 +706,16 @@ export function ObjectList({ kind, data, go, openPanel }) {
         </div>
       ) : kind === "requests" ? (
         <div className="request-register">
-          <div className="register-head" aria-hidden="true"><span>Запрос</span><span>Контакт</span><span>Ответственный</span><span>Статус</span></div>
+          <div className="register-head" aria-hidden="true"><span>Запрос</span><span>Контакт</span><span>Поступила</span><span>Ответственный</span><span>Статус</span></div>
           {rows.map((r) => {
             const person = data.people.find((p) => p.id === r.personId);
+            const [day, clock] = requestTime(r.createdAt).split(", ");
             return <button className="register-row" key={r.id} onClick={() => go(kind, r.id)}>
-              <span className="register-brief"><strong>{r.title}</strong><small>{requestTime(r.createdAt) || receivedLabel(r)} · {r.source}</small></span>
+              <span className="register-brief"><strong title={r.title}>{r.title}</strong><small>{r.source}</small></span>
               <span className="register-contact">{person?.name || "Без контакта"}<small>{r.phone || r.email}</small></span>
-              <span className="register-owner">{r.assignee || "Не назначен"}{r.next && <small>{r.next}</small>}</span>
-              <span className="register-state"><Badge tone={tone(r.status)}>{r.statusLabel || r.status}</Badge>{r.due && <small className={r.due < TODAY && r.status !== "done" ? "critical-text" : ""}>{date(r.due)}</small>}</span>
+              <span className="register-time">{day || "Нет даты"}{clock && <small>{clock}</small>}</span>
+              <span className="register-owner" data-vacant={!r.assigneeId}>{r.assignee || "Не назначен"}{r.next && <small>{r.next}</small>}</span>
+              <span className="register-state"><Badge tone={r.status === "completed" ? "positive" : tone(r.status)}>{r.status === "new" ? "Новая" : r.status === "completed" ? "Завершена" : r.statusLabel || "Статус не указан"}</Badge>{r.due && <small className={r.due < TODAY && r.status !== "done" ? "critical-text" : ""}>{date(r.due)}</small>}</span>
             </button>;
           })}
         </div>

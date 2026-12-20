@@ -240,12 +240,12 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
             <Badge>
               {item.draft
                 ? "Черновик"
-                : statusNames[item.status] || item.status || "Статус не указан"}
+                : Object.hasOwn(statusNames, item.status) ? statusNames[item.status] : "Статус не указан"}
             </Badge>
           </div>
           <div className="order-meta">
             {received && <time dateTime={item.createdAt}>{received}</time>}
-            {item.source && <span>{item.source}</span>}
+            {item.source && !linkedRequest && <span>{item.source}</span>}
             {linkedRequest && (
               <button
                 className="inline-link"
