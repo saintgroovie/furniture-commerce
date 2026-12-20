@@ -1,3 +1,4 @@
+import { greenwichCard } from "./greenwich-catalog"
 import { nativeFamilyPriceProof } from "./qualified-native-family"
 import type { DisplayGroup } from "@/lib/display-group"
 import { buyerDefaultConfiguration, getPrice } from "@/lib/format"
@@ -57,6 +58,11 @@ export function resolveCatalogCardPrice(
       prefix: "",
       requestQuoteLabel: formatRequestQuotePriceLabel(product),
     }
+  }
+
+  const bed = greenwichCard(product)
+  if (bed && (!displayGroup || displayGroup.count === 1)) {
+    return { amount: bed.choice?.amount ?? null, prefix: bed.count > 1 ? "от " : "", requestQuoteLabel: null }
   }
 
   /* Grouped catalog cards: displayGroup.minPrice is the min across members

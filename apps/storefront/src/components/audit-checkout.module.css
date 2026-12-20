@@ -1,0 +1,35 @@
+.quantity, .confirm, .top, .total { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.quantity { margin-top:6px; font-variant-numeric:tabular-nums; }
+.quantity button, .confirm button, .remove, .edit, .optional summary { min-height:44px; min-width:44px; color:var(--color-fg); font:inherit; cursor:pointer; }
+.quantity button, .confirm button, .remove { background:var(--color-surface); border:1px solid var(--color-border); border-radius:7px; padding:4px 8px; }
+.quantity button { font-size:20px; }
+.quantity button:disabled, .confirm button:disabled, .remove:disabled { opacity:.5; cursor:default; }
+.line { align-items:flex-start; flex-wrap:wrap; }
+.line :global(.cart-line-info) { flex:1 1 120px; min-width:0; overflow-wrap:anywhere; }
+.line .remove { align-self:flex-start; font-size:20px; }
+.confirm { flex-basis:100%; font-size:14px; }
+.summary { padding-bottom:18px; border-bottom:1px solid var(--color-border); margin-bottom:18px; }
+.top, .total { justify-content:space-between; }
+.top h2 { font-size:18px; }
+.edit, .optional summary { display:flex; align-items:center; text-decoration:underline; text-underline-offset:4px; font-size:15px; }
+.summary li { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:10px; padding:8px 0; font-size:15px; overflow-wrap:anywhere; }
+.summary img { object-fit:contain; background:white; border-radius:6px; }
+.summary small { display:block; font-size:14px; color:var(--color-fg-secondary); margin-top:4px; }
+.total { padding:16px 0 0; border-top:1px solid var(--color-border); font-weight:600; font-size:20px; }
+.optional summary::after { content:"+"; margin-left:auto; }
+.optional[open] summary::after { content:"−"; }
+.optional > div { margin-top:12px; }
+.fields input, .fields select { font-size:16px; width:100%; min-height:44px; }
+.fields input { scroll-margin-top:116px; }
+@media (max-width:520px) {
+ .line { gap:8px; padding:10px; }
+ .summary img { width:52px; height:52px; }
+ .fields .optional summary { font-size:15px; }
+ .fields input { font-size:16px; }
+ .summary li { gap:8px; }
+}
+
+.hidden { display:none; }
+.inline { max-width:760px; margin:auto; }
+.edit { padding:0; background:none; border:none; }
+.fields :global(.form-field) input { font-size:16px; }

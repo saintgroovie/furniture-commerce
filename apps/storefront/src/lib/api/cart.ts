@@ -86,3 +86,15 @@ export async function removeLineItem(cartId: string, lineId: string) {
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
+
+/** Quantity only. Medusa keeps the selected line identity, metadata and prices. */
+export async function setLineQuantity(cartId: string, lineId: string, quantity: number) {
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || !cartId || !lineId) {
+    throw new Error("Некорректное количество")
+  }
+  const res = await medusaFetch(
+    `${getBaseUrl()}/store/carts/${encodeURIComponent(cartId)}/line-items/${encodeURIComponent(lineId)}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quantity }) }
+  )
+  if (!res.ok) throw new Error("Не удалось изменить количество")
+}

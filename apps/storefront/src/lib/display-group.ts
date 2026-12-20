@@ -1,3 +1,4 @@
+import { greenwichCard } from "./greenwich-catalog"
 import { qualifiedNativeFamily, qualifiedNativeDisplayEntries } from "./qualified-native-family"
 import { buildDisplayGroupColorVariants } from "./card-color-media"
 import { resolveCatalogCardPrice } from "./catalog-card-price"
@@ -227,7 +228,7 @@ export function groupProductsForDisplay(
       buildDisplayGroupColorVariants(members) ?? undefined
 
     const prices = members
-      .map((m) => resolveCatalogCardPrice(m).amount ?? getPrice(m))
+      .map((m) => resolveCatalogCardPrice(m).amount ?? (greenwichCard(m) ? null : getPrice(m)))
       .filter((v): v is number => v != null)
 
     const hint =

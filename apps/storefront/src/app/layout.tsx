@@ -273,15 +273,17 @@ export default async function RootLayout({
         <main id="main-content" className="container page-section" tabIndex={-1}>
           <LegacyRu4Boundary>{children}</LegacyRu4Boundary>
         </main>
-        <SiteFooter year={new Date().getFullYear()} />
+        <SiteFooter year={new Date().getFullYear()}>
+          {analytics.yandexMetrikaId ? (
+            <StorefrontAnalytics
+              counterId={analytics.yandexMetrikaId}
+              initialConsent={ymConsent}
+            />
+          ) : null}
+        </SiteFooter>
         </RouteVeilProvider>
         </SiteSectionProvider>
-        {analytics.yandexMetrikaId ? (
-          <StorefrontAnalytics
-            counterId={analytics.yandexMetrikaId}
-            initialConsent={ymConsent}
-          />
-        ) : null}
+
         </CspNonceProvider>
       </body>
     </html>

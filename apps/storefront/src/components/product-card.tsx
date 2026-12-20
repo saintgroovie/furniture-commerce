@@ -1,3 +1,5 @@
+import { GreenwichLinks, GreenwichTitleLink } from "./greenwich-choice-links"
+import { greenwichCard } from "@/lib/greenwich-catalog"
 import { PreparedPhotoProvider } from "@/components/prepared-photo-scope"
 import { preparedCardPhotoScope } from "@/lib/prepared-photos"
 import Link from "next/link"
@@ -94,18 +96,20 @@ export function ProductCard({
     (product as { custom_product_type?: { product_type?: string } }).custom_product_type?.product_type
   const badgeLabel = type ? BADGE_LABELS[type] : undefined
 
+  const bed = greenwichCard(product as Record<string, unknown>)
   const cardPrice = resolveCatalogCardPrice(product as Record<string, unknown>, displayGroup)
   /* Native price-list sale only (backend-confirmed original); grouped cards
      show the group min price, so the strike-through applies to singles only. */
   const cardSale =
-    displayGroup == null && cardPrice.requestQuoteLabel == null
+    !bed && displayGroup == null && cardPrice.requestQuoteLabel == null
       ? resolveSalePrice(product as Record<string, unknown>, cardPrice.amount)
       : null
 
   const collectionLabel = getCollectionLabel(product as Record<string, unknown>)
   const subcollectionLabel = getSubcollectionLabel(product as Record<string, unknown>)
-  const article = getArticle(product as Record<string, unknown>)
-  const dim = getDimensions(product as Record<string, unknown>)
+  const article = bed?.choice?.sku ?? getArticle(product as Record<string, unknown>)
+  // The merged parent's dimensions describe its opening size only.
+  const dim = bed && article !== getArticle(product as Record<string, unknown>) ? null : getDimensions(product as Record<string, unknown>)
   /* PASS A: never render axis-caption span (`В × Ш × Г, см`). Values only.
      Partial axes keep abbreviated labels inside `values` (e.g. `В 90 · Ш 120`). */
   const dimLabeled = dim != null ? formatDimensionsCompactLabeled(dim) : null
@@ -123,7 +127,8 @@ export function ProductCard({
 
   const handle = product.handle ?? ""
   const isOliver = handle.startsWith("ol-")
-  const productHref = productCanonicalPath(product, String(product.id ?? ""))
+  const path = productCanonicalPath(product, String(product.id ?? ""))
+  const productHref = bed?.choice ? path + "?variant=" + encodeURIComponent(bed.choice.id) : path
   const titleLayout = getBuyerFacingProductTitleLayout(product as Record<string, unknown>)
   const displayTitle = displayGroup?.title ?? titleLayout.text
   const choiceCaption = qualifiedNativeCardChoiceCaption(product as Record<string, unknown>, displayGroup, titleLayout.caption)
@@ -326,14 +331,16 @@ export function ProductCard({
     />
   )
 
-  return (
+  const BodyLink = bed ? GreenwichTitleLink : Link
+  const card = (
     <div className="card product-card">
       <PreparedPhotoProvider scope={preparedCardPhotoScope(productRecord)}>{mediaBlock}</PreparedPhotoProvider>
       <div className="card-body">
-      <Link href={productHref} className="card-link">
+      <BodyLink href={productHref} className="card-link">
         <div className="card-text-stack">
           {(contextLine || (displayGroup && displayGroup.count > 1)) && (
             <div className="card-context-row">
+              {bed && bed.count > 1 && <span className="variant-hint">{formatGroupHint(bed.count)}</span>}
               {contextLine && <span className="card-context">{contextLine}</span>}
               {displayGroup &&
                 displayGroup.count > 1 &&
@@ -372,7 +379,7 @@ export function ProductCard({
             {badgeLabel && <span className="badge">{badgeLabel}</span>}
           </div>
         </div>
-      </Link>
+      </BodyLink>
       {displayGroup?.memberChips && displayGroup.memberChips.length > 1 && (
         <div
           className="product-card-member-chips"
@@ -407,4 +414,5 @@ export function ProductCard({
       </div>
     </div>
   )
+  return bed ? <GreenwichLinks key={productHref}>{card}</GreenwichLinks> : card
 }
