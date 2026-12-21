@@ -83,6 +83,7 @@ import { productHasHingeSideOption } from "@/lib/catalog-normalization"
 import { CopyLines } from "@/components/copy-lines"
 import { OliverPdpMediaSwitcher } from "@/components/oliver-pdp-media-switcher"
 import { GreenwichBedPdpMediaSwitcher } from "@/components/greenwich-bed-pdp-media-switcher"
+import { readGreenwichChoice } from "@/lib/greenwich-choice"
 import { ProductPdpExecutionMediaSwitcher } from "@/components/product-pdp-execution-media-switcher"
 import { PdpConfiguredPriceJsonLd } from "@/components/pdp-configured-price-json-ld"
 import { PdpExecutionImageJsonLd } from "@/components/pdp-execution-image-json-ld"
@@ -353,8 +354,12 @@ export default async function ProductPage({
   const bedInteriorSrcs = isGreenwichBed
     ? greenwichBedInteriorUrlsFromProduct(viewProduct)
     : []
-  const bedDefaults =
-    greenwichBedMatrix && greenwichBedMatrix.length > 0
+  const requestedBedChoice = isGreenwichBed
+    ? readGreenwichChoice(resolvedSearchParams ?? null, greenwichBedMatrix)
+    : null
+  const bedDefaults = requestedBedChoice
+    ? { headboard: requestedBedChoice.headboard, frameMaterial: requestedBedChoice.wood, fabric: requestedBedChoice.fabric }
+    : greenwichBedMatrix && greenwichBedMatrix.length > 0
       ? defaultGreenwichBedSelection(greenwichBedMatrix)
       : null
   const paintDefaults =
@@ -893,6 +898,7 @@ export default async function ProductPage({
                 upholsteryVariants={executionSelectors.upholstery}
                 woodVariants={executionSelectors.wood}
                 greenwichBedMatrix={greenwichBedMatrix}
+                initialChoice={requestedBedChoice}
                 sharedInteriorSrcs={bedInteriorSrcs}
                 title={titleStr}
                 heroObjectPosition={heroObjectPosition}

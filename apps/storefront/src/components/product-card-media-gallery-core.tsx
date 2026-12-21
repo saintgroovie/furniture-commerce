@@ -51,6 +51,8 @@ import {
 import { useVerifiedStripExtras } from "@/components/use-verified-strip-extras"
 import { CARD_STRIP_IMAGE_PROBE_LIMIT } from "@/lib/client/extra-image-url-verify"
 import { useSwatchColors } from "@/lib/use-swatch-colors"
+import { useGreenwichChoiceLink } from "@/components/greenwich-choice-links"
+import { readGreenwichChoice } from "@/lib/greenwich-choice"
 import { fallbackHexForToken } from "@/lib/swatch-fallback-colors"
 import { oliver14FabricPhotoSwatch } from "@/lib/oliver14-fabric-photo-swatch"
 import {
@@ -61,6 +63,18 @@ import {
 } from "@/lib/cart/pdp-selection"
 import { offeredExecutionKey } from "@/lib/offered-execution-key"
 import { pdpCopy, pdpLightboxCopy, states } from "@/lib/woodright-copy"
+
+/*CATALOG_HERO_RECOVERY_START*/
+type CatalogHeroRecoveryAttempt = { source: string; fallback: string }
+export function nextCatalogHeroRecoveryAttempt(source: string, fallback: string | undefined, previous: CatalogHeroRecoveryAttempt | null): CatalogHeroRecoveryAttempt | null {
+  if (!source || !fallback || source === fallback || (previous?.source === source && previous.fallback === fallback)) return null
+  return { source, fallback }
+}
+export function shouldRecoverCatalogHeroImage(image: Pick<HTMLImageElement, "complete" | "naturalWidth" | "getAttribute"> | null, layout: "card" | "pdp", source: string, fallback: string | undefined, previous: CatalogHeroRecoveryAttempt | null): boolean {
+  return layout === "card" && !!image && !!nextCatalogHeroRecoveryAttempt(source, fallback, previous) &&
+    image.getAttribute("src") === source && image.complete && image.naturalWidth === 0
+}
+/*CATALOG_HERO_RECOVERY_END*/
 
 type Props = {
   mainSrc: string
@@ -77,6 +91,7 @@ type Props = {
   separateFabricRows?: CardColorVariant[]
   /** Greenwich bed matrix — scoped hero + gallery per headboard/wood/fabric. */
   greenwichBedMatrix?: GreenwichBedMatrixEntry[]
+  initialGreenwichChoice?: { headboard: string; wood: string; fabric: string } | null
   /**
    * Shared interior URLs from product metadata (`shared_scene_media`,
    * scene_type=interior). Appended after combo-scoped extras on PDP.
@@ -254,6 +269,7 @@ function ProductCardMediaGalleryCoreInner({
   separateFabricRows,
   oliverMode = false,
   greenwichBedMatrix,
+  initialGreenwichChoice,
   sharedInteriorSrcs,
   greenwichPaintMatrix,
   layout = "card",
@@ -278,13 +294,13 @@ function ProductCardMediaGalleryCoreInner({
       finishVariants[0]?.key === "cream" &&
       woodVariants[0]?.key === "wood"
   )
-  const bedDefaults = useMemo(
-    () =>
-      isGreenwichBed && greenwichBedMatrix
-        ? defaultGreenwichBedSelection(greenwichBedMatrix)
-        : null,
-    [greenwichBedMatrix, isGreenwichBed]
-  )
+  const bedDefaults = useMemo(() => {
+    if (!isGreenwichBed || !greenwichBedMatrix) return null
+    const selected = readGreenwichChoice(initialGreenwichChoice ?? null, greenwichBedMatrix)
+    return selected
+      ? { headboard: selected.headboard, frameMaterial: selected.wood, fabric: selected.fabric }
+      : defaultGreenwichBedSelection(greenwichBedMatrix)
+  }, [greenwichBedMatrix, isGreenwichBed, initialGreenwichChoice])
   const paintDefaults = useMemo(
     () =>
       isGreenwichPaint && greenwichPaintMatrix
@@ -341,6 +357,12 @@ function ProductCardMediaGalleryCoreInner({
   )
   const [activeProvenceMediaKey, setActiveProvenceMediaKey] = useState<"cream" | "wood" | null>(
     initialProvenceFinish
+  )
+  const selectedHref = useGreenwichChoiceLink(
+    href,
+    isGreenwichBed ? activeHeadboardKey : null,
+    isGreenwichBed ? activeWoodKey : null,
+    isGreenwichBed ? activeUpholsteryKey : null,
   )
   const [displayHeroSrc, setDisplayHeroSrc] = useState(mainSrc.trim())
   const [heroFailed, setHeroFailed] = useState(false)
@@ -1124,9 +1146,17 @@ function ProductCardMediaGalleryCoreInner({
     [layout, preloadExecutionHero]
   )
 
+  const heroImageRef = useRef<HTMLImageElement | null>(null)
+  const catalogHeroRecoveryRef = useRef<CatalogHeroRecoveryAttempt | null>(null)
+
   const onHeroError = useCallback(() => {
     const fb = derivativeFallbackBySrc[displayHeroSrc]
     if (fb && displayHeroSrc !== fb) {
+      if (layout === "card") {
+        const attempt = nextCatalogHeroRecoveryAttempt(displayHeroSrc, fb, catalogHeroRecoveryRef.current)
+        if (!attempt) return
+        catalogHeroRecoveryRef.current = attempt
+      }
       const logicalKey = activeGalleryUrl ?? effectiveMain
       setKnownGoodSrcByLogical((prev) => ({
         ...prev,
@@ -1150,6 +1180,7 @@ function ProductCardMediaGalleryCoreInner({
     setActiveGalleryUrl(null)
     setHeroFailed(false)
   }, [
+    layout,
     displayHeroSrc,
     oliverMode,
     effectiveMain,
@@ -1157,6 +1188,13 @@ function ProductCardMediaGalleryCoreInner({
     knownGoodSrcByLogical,
     activeGalleryUrl,
   ])
+
+  /*CATALOG_HERO_MOUNT_RECOVERY_START*/
+  useEffect(() => {
+    if (shouldRecoverCatalogHeroImage(heroImageRef.current, layout, displayHeroSrc,
+      derivativeFallbackBySrc[displayHeroSrc], catalogHeroRecoveryRef.current)) onHeroError()
+  }, [layout, displayHeroSrc, derivativeFallbackBySrc, onHeroError])
+  /*CATALOG_HERO_MOUNT_RECOVERY_END*/
 
   const onThumbPick = useCallback(
     (url: string, isMain: boolean) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -1586,14 +1624,8 @@ function ProductCardMediaGalleryCoreInner({
     } = {}
   ) => {
     /* PDP: compact "Цвет: Белый G503" / "Цвет: Выберите" on one line. */
-    const activeValueLabel =
-      layout === "pdp"
-        ? (variants.find((v) => v.key === activeKey)?.label ?? null)
-        : null
-    const headingValue =
-      layout === "pdp"
-        ? activeValueLabel ?? pdpCopy.optionChooseValue
-        : null
+    const activeValueLabel = variants.find((v) => v.key === activeKey)?.label ?? null
+    const headingValue = activeValueLabel ?? pdpCopy.optionChooseValue
     return (
     <div
       key={options.rowKey}
@@ -1866,12 +1898,13 @@ function ProductCardMediaGalleryCoreInner({
       />
     ) : (
       <PreparedPhotoImage
+        ref={layout === "card" ? heroImageRef : undefined}
         src={displayHeroSrc}
         originalPhotoSource={derivativeFallbackBySrc[displayHeroSrc]}
         alt={alt}
         className={`${isPdp ? "product-detail-img" : "card-img"}${isPdp ? " is-zoomable" : ""}`}
-        loading={(priorityHero || atfHero) && !isPdp ? "eager" : "lazy"}
-        fetchPriority={priorityHero && !isPdp ? "high" : undefined}
+        loading={isPdp || priorityHero || atfHero ? "eager" : "lazy"}
+        fetchPriority={isPdp || priorityHero ? "high" : undefined}
         data-veil-atf={(priorityHero || atfHero) && !isPdp ? "true" : undefined}
         style={
           isPdp && heroObjectPosition
@@ -1929,6 +1962,23 @@ function ProductCardMediaGalleryCoreInner({
 
   const executionControlsMarkup = showExecutionControls ? (
         <div className="product-card-execution-controls">
+          {isPdp && displayHeroSrc ? (
+            <div className="pdp-execution-preview">
+              <PreparedPhotoImage
+                src={displayHeroSrc}
+                originalPhotoSource={derivativeFallbackBySrc[displayHeroSrc]}
+                alt={`${alt} — текущее исполнение`}
+                width={88}
+                height={88}
+                loading="lazy"
+                decoding="async"
+              />
+              <p aria-live="polite">
+                {[activeHeadboard?.label, activeUpholstery?.label, activeWood?.label]
+                  .filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          ) : null}
           {showHeadboard && (
             <div
               className="product-card-selector-section"
@@ -1938,7 +1988,7 @@ function ProductCardMediaGalleryCoreInner({
             >
               <span className="product-card-selector-label">
                 Изголовье
-                {isPdp && (
+                {(
                   <>
                     <span className="product-card-selector-sep" aria-hidden="true">
                       {": "}
@@ -1991,7 +2041,7 @@ function ProductCardMediaGalleryCoreInner({
               >
                 <span className="product-card-selector-label">
                   Обивка
-                  {isPdp && (
+                  {(
                     <>
                       <span className="product-card-selector-sep" aria-hidden="true">
                         {": "}
@@ -2161,7 +2211,7 @@ function ProductCardMediaGalleryCoreInner({
           )}
         </div>
       ) : (
-        <Link href={href} className="product-card-media-link card-link" aria-label={alt}>
+        <Link href={selectedHref} className="product-card-media-link card-link" aria-label={alt}>
           {heroImage}
         </Link>
       )}
@@ -2228,6 +2278,9 @@ export function ProductCardMediaGalleryCore(props: Props) {
       .join("\u0003") ?? "",
     props.productHandle ?? "",
     props.initialProvenceFinish ?? "",
+    props.initialGreenwichChoice?.headboard ?? "",
+    props.initialGreenwichChoice?.wood ?? "",
+    props.initialGreenwichChoice?.fabric ?? "",
     props.executionScopeKey ?? "",
     props.layout ?? "card",
   ].join("|")

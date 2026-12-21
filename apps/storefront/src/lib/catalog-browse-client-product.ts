@@ -1,3 +1,4 @@
+import { greenwichPrices } from "./greenwich-catalog"
 import { openingVariant } from "./opening-variant"
 import { selectedPreparedPhotoScope } from "./prepared-photos"
 import { qualifiedNativeFamily, nativeFamilyPriceProof } from "./qualified-native-family"
@@ -236,11 +237,16 @@ function projectImages(images: unknown): Array<{ url: string }> {
   return out
 }
 
-function projectVariants(variants: unknown): Array<Record<string, unknown>> {
+function projectVariants(variants: unknown, sizes: ReturnType<typeof greenwichPrices>): Array<Record<string, unknown>> {
   if (!Array.isArray(variants)) return []
   return variants.map((variant) => {
     if (!variant || typeof variant !== "object") return {}
     const v = variant as Record<string, unknown>
+    if (sizes) {
+      // Validate currency and eligibility before dropping price rules from the DTO.
+      const size = sizes.find(row => row.id === v.id)
+      return { id: v.id, sku: v.sku, prices: size ? [{ amount: size.amount }] : [] }
+    }
     const pricesRaw = v.prices
     const prices = Array.isArray(pricesRaw)
       ? pricesRaw
@@ -280,7 +286,9 @@ export function toCatalogBrowseClientProduct(
   const preparedScope = selectedPreparedPhotoScope(product, typeof opening?.id === "string" ? opening.id : null)
   const classification = product.product_classification
   const family = qualifiedNativeFamily(product)
+  const sizes = greenwichPrices(product)
   return {
+    ...(sizes ? { status: product.status } : {}),
     // Only the explicit family allowlist needs these compact hydration guards.
     ...(family ? { status: product.status, qualified_family_price: nativeFamilyPriceProof(product) } : {}),
     // Explicit null preserves a rejected/empty scope after native image IDs drop.
@@ -291,7 +299,7 @@ export function toCatalogBrowseClientProduct(
     thumbnail: product.thumbnail,
     metadata: projectMetadata(product.metadata),
     images: projectImages(product.images),
-    variants: projectVariants(product.variants),
+    variants: projectVariants(product.variants, sizes),
     product_classification:
       classification && typeof classification === "object"
         ? {

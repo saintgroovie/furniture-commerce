@@ -11,6 +11,7 @@ type Props = {
   upholsteryVariants?: CardColorVariant[]
   woodVariants?: CardColorVariant[]
   greenwichBedMatrix?: GreenwichBedMatrixEntry[]
+  initialChoice?: { headboard: string; wood: string; fabric: string } | null
   /** Interiors from shared_scene_media (scene_type=interior). */
   sharedInteriorSrcs?: string[]
   title: string
@@ -26,6 +27,7 @@ export function GreenwichBedPdpMediaSwitcher({
   upholsteryVariants,
   woodVariants,
   greenwichBedMatrix,
+  initialChoice,
   sharedInteriorSrcs,
   title,
   heroObjectPosition,
@@ -39,6 +41,7 @@ export function GreenwichBedPdpMediaSwitcher({
       upholsteryVariants={upholsteryVariants}
       woodVariants={woodVariants}
       greenwichBedMatrix={greenwichBedMatrix}
+      initialGreenwichChoice={initialChoice}
       sharedInteriorSrcs={sharedInteriorSrcs}
       href="#"
       alt={title}

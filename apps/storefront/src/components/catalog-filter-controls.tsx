@@ -2,8 +2,9 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import type { KeyboardEvent, ReactNode } from "react"
+import type { ReactNode } from "react"
 import {
+  useId,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -146,6 +147,7 @@ export function CatalogFilterControls({
   const router = useRouter()
   const cspNonce = useCspNonce()
   const [isPending, startTransition] = useTransition()
+  const priceFormId = useId()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchDraft, setSearchDraft] = useState(state.q ?? "")
   const [searchSyncQ, setSearchSyncQ] = useState(state.q ?? "")
@@ -517,7 +519,7 @@ export function CatalogFilterControls({
                 onClick={(e) => onFilterLinkClick(e, next)}
               >
                 {opt.label}
-                <span className="catalog-type-chip-count">{opt.count}</span>
+                <span className="catalog-type-chip-count">{resultCountPending ? "…" : opt.count}</span>
                 {isActive && (
                   <span className="sr-only">{catalogUiCopy.typeChipSelected}</span>
                 )}
@@ -656,7 +658,7 @@ export function CatalogFilterControls({
             >
               <span>Все</span>
               <span className="catalog-filter-count">
-                {facets.collectionAllCount}
+                {resultCountPending ? "…" : facets.collectionAllCount}
               </span>
             </Link>
             {facets.collections.map((opt) => {
@@ -679,7 +681,7 @@ export function CatalogFilterControls({
                   onClick={(e) => onFilterLinkClick(e, next)}
                 >
                   <span>{opt.label}</span>
-                  <span className="catalog-filter-count">{opt.count}</span>
+                  <span className="catalog-filter-count">{resultCountPending ? "…" : opt.count}</span>
                 </Link>
               )
             })}
@@ -704,7 +706,7 @@ export function CatalogFilterControls({
             >
               <span>Все</span>
               <span className="catalog-filter-count">
-                {facets.categoryAllCount}
+                {resultCountPending ? "…" : facets.categoryAllCount}
               </span>
             </Link>
             {facets.categories.map((opt) => {
@@ -727,7 +729,7 @@ export function CatalogFilterControls({
                   onClick={(e) => onFilterLinkClick(e, next)}
                 >
                   <span>{opt.label}</span>
-                  <span className="catalog-filter-count">{opt.count}</span>
+                  <span className="catalog-filter-count">{resultCountPending ? "…" : opt.count}</span>
                 </Link>
               )
             })}
@@ -741,10 +743,15 @@ export function CatalogFilterControls({
         <CatalogPriceFilter
           priceMin={state.priceMin}
           priceMax={state.priceMax}
-          priceRange={facets.priceRange}
-          onApply={(priceMin, priceMax) =>
-            navigate({ ...state, priceMin, priceMax })
-          }
+          priceRange={resultCountPending ? null : facets.priceRange}
+          formId={priceFormId}
+          mobile={mobileOpen}
+          onApply={(priceMin, priceMax) => {
+            if (state.priceMin !== priceMin || state.priceMax !== priceMax) {
+              navigate({ ...state, priceMin, priceMax })
+            }
+            if (mobileOpen) closeMobileFilters(true)
+          }}
         />
       </fieldset>
     </div>
@@ -964,12 +971,13 @@ export function CatalogFilterControls({
         >
           {filterPanel}
           <button
-            type="button"
+            type="submit"
+            form={priceFormId}
             className="catalog-filter-apply-mobile"
             aria-label={a11yCopy.applyFilters}
-            onClick={() => closeMobileFilters(true)}
+            disabled={isPending}
           >
-            Показать
+            Показать результаты
           </button>
           <script
             nonce={cspNonce}
@@ -989,6 +997,8 @@ export function CatalogFilterControls({
 function CatalogPriceFilter(props: {
   priceMin?: number
   priceMax?: number
+  formId: string
+  mobile: boolean
   priceRange: CatalogFacets["priceRange"]
   onApply: (priceMin?: number, priceMax?: number) => void
 }) {
@@ -1002,6 +1012,8 @@ function CatalogPriceFilter(props: {
 }
 
 function CatalogPriceFilterInner({
+  formId,
+  mobile,
   priceMin,
   priceMax,
   priceRange,
@@ -1009,6 +1021,8 @@ function CatalogPriceFilterInner({
 }: {
   priceMin?: number
   priceMax?: number
+  formId: string
+  mobile: boolean
   priceRange: CatalogFacets["priceRange"]
   onApply: (priceMin?: number, priceMax?: number) => void
 }) {
@@ -1018,20 +1032,13 @@ function CatalogPriceFilterInner({
   const parseDraft = (raw: string): number | undefined => {
     const t = raw.trim()
     if (!t) return undefined
-    const n = Number.parseInt(t, 10)
-    return Number.isFinite(n) && n >= 0 ? n : undefined
+    const n = Number(t)
+    return Number.isSafeInteger(n) && n >= 0 ? n : undefined
   }
 
   const apply = () => onApply(parseDraft(minDraft), parseDraft(maxDraft))
-  const onEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault()
-      apply()
-    }
-  }
-
   return (
-    <div className="catalog-filter-price-block">
+    <form className="catalog-filter-price-block" id={formId} onSubmit={e => { e.preventDefault(); apply() }}>
       <div className="catalog-filter-price">
         <label>
           <span className="sr-only">Цена от, рублей</span>
@@ -1042,7 +1049,6 @@ function CatalogPriceFilterInner({
             min={0}
             value={minDraft}
             onChange={(e) => setMinDraft(e.target.value)}
-            onKeyDown={onEnter}
           />
         </label>
         <span className="catalog-filter-price-dash" aria-hidden>
@@ -1057,7 +1063,6 @@ function CatalogPriceFilterInner({
             min={0}
             value={maxDraft}
             onChange={(e) => setMaxDraft(e.target.value)}
-            onKeyDown={onEnter}
           />
         </label>
       </div>
@@ -1068,16 +1073,15 @@ function CatalogPriceFilterInner({
           {priceRange.max.toLocaleString("ru-RU")} ₽
         </p>
       )}
-      <div className="catalog-filter-price-actions">
+      {!mobile && <div className="catalog-filter-price-actions">
         <button
-          type="button"
+          type="submit"
           className="catalog-filter-price-apply"
-          onClick={apply}
         >
           Применить
         </button>
-      </div>
-    </div>
+      </div>}
+    </form>
   )
 }
 

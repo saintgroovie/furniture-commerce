@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { greenwichSizeHref } from "@/lib/greenwich-choice"
 import {
   materialCodeForProduct,
   usePdpMaterialSelection,
@@ -102,7 +103,10 @@ export function PdpSizeChips({
 
   const current = chips.find((c) => c.isCurrent)
   const hrefFor = (chip: PdpSizeChip): string => {
-    const href = chip.href ?? `/product/${chip.id}`
+    const target = chip.href ?? `/product/${chip.id}`
+    const href = gateOk && gate.requiresSelection
+      ? greenwichSizeHref(target, gate.complete && gate.combinationAvailable ? gate.specs : [])
+      : target
     if (!preserveMaterialInHref || !selectedCode || !materialTiers?.some((tier) => tier.code === selectedCode)) return href
     const url = new URL(href, "https://relative.invalid")
     if (!url.searchParams.has("variant")) return href
