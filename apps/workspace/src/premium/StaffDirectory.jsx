@@ -1,3 +1,4 @@
+import { StaffPlan } from "./StaffPlan.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   UserCircle,
@@ -316,6 +317,7 @@ export function StaffDirectory({
     [status, setStatus] = useState("all");
   const [opened, setOpened] = useState(null),
     [tab, setTab] = useState("profile"),
+    [planning, setPlanning] = useState(false),
     [editing, setEditing] = useState(false),
     [dirty, setDirty] = useState(false);
   const { editProfiles: canEdit, manageAccess } = staffDirectoryPermissions(
@@ -372,9 +374,17 @@ export function StaffDirectory({
   }
   function open(row) {
     setOpened(row.id);
+    setPlanning(!row.userId);
     setTab("profile");
     setEditing(false);
     setDirty(false);
+  }
+  const canPlan = manageAccess && !error && current?.kind === "profile" &&
+    current.status === "active" && opened !== "new";
+  function switchEditor() {
+    if (dirty && !window.confirm("Перейти без сохранения изменений?")) return;
+    setDirty(false);
+    setPlanning(!planning);
   }
   return (
     <div className="standard-page staff-directory">
@@ -553,7 +563,7 @@ export function StaffDirectory({
                     >
                       Профиль
                     </Button>
-                    {row.userId && (
+                    {(row.userId || (canEdit && row.kind === "profile" && row.status === "active")) && (
                       <Button
                         variant="secondary"
                         icon={LockKey}
@@ -592,7 +602,7 @@ export function StaffDirectory({
                 onClick={() => {
                   if (
                     !dirty ||
-                    window.confirm("Перейти без сохранения изменений профиля?")
+                    window.confirm("Перейти без сохранения изменений?")
                   ) {
                     setTab("profile");
                     setEditing(false);
@@ -608,7 +618,7 @@ export function StaffDirectory({
                 onClick={() => {
                   if (
                     !dirty ||
-                    window.confirm("Перейти без сохранения изменений профиля?")
+                    window.confirm("Перейти без сохранения изменений?")
                   ) {
                     setTab("access");
                     setEditing(false);
@@ -661,21 +671,35 @@ export function StaffDirectory({
                   )}
                 </Section>
               )}
-              <AccountAccessEditor
-                current={current}
-                manageAccess={manageAccess}
-                accessForm={accessForm}
-                onDirty={setDirty}
-                refresh={async () => {
-                  await refresh();
-                  setRevision((n) => n + 1);
-                }}
-                onSaved={() => {
-                  setOpened(null);
-                  setDirty(false);
-                  notify("Доступ сотрудника обновлён");
-                }}
-              />
+              {canPlan && current.userId && (
+                <Button type="button" variant="secondary" onClick={switchEditor}>
+                  {planning ? "Перейти к действующим правам" : "Запланированные права"}
+                </Button>
+              )}
+              {canPlan && (planning || !current.userId) ? (
+                <StaffPlan
+                  key={JSON.stringify([current.id, current.version])}
+                  row={current}
+                  writable={canEdit}
+                  onDirty={setDirty}
+                />
+              ) : (
+                <AccountAccessEditor
+                  current={current}
+                  manageAccess={manageAccess}
+                  accessForm={accessForm}
+                  onDirty={setDirty}
+                  refresh={async () => {
+                    await refresh();
+                    setRevision((n) => n + 1);
+                  }}
+                  onSaved={() => {
+                    setOpened(null);
+                    setDirty(false);
+                    notify("Доступ сотрудника обновлён");
+                  }}
+                />
+              )}
             </>
           )}
         </Drawer>
