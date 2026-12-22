@@ -64,6 +64,19 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
           "href": "/product/ol-68-2"
         }
       ]
+    },
+    {
+      "title": "Этажерки Прованс",
+      "links": [
+        {
+          "label": "Малая этажерка Прованс, 3 полки",
+          "href": "/product/pv-68-1"
+        },
+        {
+          "label": "Большая этажерка Прованс, 6 полок",
+          "href": "/product/pv-68-2"
+        }
+      ]
     }
   ],
   "/catalog/komody": [
@@ -220,6 +233,14 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
           "href": "/product/ol-69-2"
         },
         {
+          "label": "Трёхъярусная книжная полка Оливер",
+          "href": "/product/ol-69-3"
+        },
+        {
+          "label": "Угловая книжная полка Оливер",
+          "href": "/product/ol-69-4"
+        },
+        {
           "label": "Книжная полка Прованс",
           "href": "/product/pv-69-1"
         }
@@ -269,6 +290,45 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
           "href": "/product/pr-68-2"
         }
       ]
+    },
+    {
+      "title": "Туалетный столик и зеркала",
+      "links": [
+        {
+          "label": "Туалетный столик Принцесса Роза",
+          "href": "/product/pr-06-1"
+        },
+        {
+          "label": "Навесное зеркало Принцесса Роза",
+          "href": "/product/pr-09-1"
+        },
+        {
+          "label": "Напольное зеркало Принцесса Роза",
+          "href": "/product/pr-09-2"
+        }
+      ]
+    },
+    {
+      "title": "Для книг и техники",
+      "links": [
+        {
+          "label": "Книжная полка Принцесса Роза",
+          "href": "/product/pr-69-1"
+        },
+        {
+          "label": "Тумба для телевизора Принцесса Роза",
+          "href": "/product/pr-42-1"
+        }
+      ]
+    },
+    {
+      "title": "Для ухода за малышом",
+      "links": [
+        {
+          "label": "Съёмная пеленальная столешница Принцесса Роза с рисунком",
+          "href": "/product/pr-83-1"
+        }
+      ]
     }
   ],
   "/kids/catalog/krovati": [
@@ -282,6 +342,10 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
         {
           "label": "Прикроватная тумба Принцесса Роза",
           "href": "/product/pr-08-1"
+        },
+        {
+          "label": "Настенные часы Принцесса Роза",
+          "href": "/product/pr-30-1"
         }
       ]
     },
@@ -312,6 +376,59 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
         {
           "label": "Большой бортик Принцесса Роза, 100 см",
           "href": "/product/pr-84-2"
+        }
+      ]
+    },
+    {
+      "title": "Банкетки для детской спальни",
+      "links": [
+        {
+          "label": "Малая банкетка Принцесса Роза",
+          "href": "/product/pr-55-1"
+        },
+        {
+          "label": "Большая банкетка Принцесса Роза",
+          "href": "/product/pr-55-2"
+        },
+        {
+          "label": "Малая банкетка Вилли Винки",
+          "href": "/product/te-55-1"
+        }
+      ]
+    }
+  ],
+  "/catalog": [
+    {
+      "title": "Мягкая мебель Оливер",
+      "links": [
+        {
+          "label": "Кресло Оливер",
+          "href": "/product/ol-56-1"
+        },
+        {
+          "label": "Малый диван Оливер",
+          "href": "/product/ol-57-1"
+        },
+        {
+          "label": "Большой диван Оливер",
+          "href": "/product/ol-57-2"
+        }
+      ]
+    },
+    {
+      "title": "Хранение и декор для гостиной",
+      "links": [
+        {
+          "label": "Сундук Оливер",
+          "href": "/product/ol-07-1"
+        },
+        {
+          "label": "Тумба для телевизора Прованс",
+          "href": "/product/pv-42-2"
+        },
+        {
+          "label": "Настенные часы Оливер",
+          "href": "/product/ol-30-1"
         }
       ]
     }

@@ -1,3 +1,4 @@
+import { RelatedModelLinks } from "@/components/related-model-links"
 import { CategoryLinks } from "@/components/category-links"
 import Link from "next/link"
 import type { Metadata } from "next"
@@ -222,6 +223,7 @@ export default async function CatalogPage({
         emptySecondaryHref="/bespoke/request"
         emptySecondaryLabel={actions.discussProject}
       />
+      <RelatedModelLinks path="/catalog" />
     </div>
   )
 }
