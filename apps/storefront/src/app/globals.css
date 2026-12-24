@@ -6210,6 +6210,70 @@ a.product-card-member-chip:hover {
   text-decoration: none;
 }
 
+/* Editorial model groups below the catalogue. */
+.related-model-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  margin-block: 2rem;
+  padding-block-start: var(--space-lg);
+  border-block-start: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+/* Match the inset of .catalog-product-area while filters sit inside the grid. */
+@media (min-width: 769px) and (max-width: 1550px) {
+  .related-model-links {
+    margin-inline-start: calc(176px + 2 * var(--space-lg));
+  }
+}
+
+@media (min-width: 960px) {
+  .related-model-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .related-model-links > section:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.related-model-links h2 {
+  margin: 0 0 var(--space-sm);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-fg);
+}
+
+.related-model-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.related-model-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: var(--space-sm);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-fg-secondary);
+  text-underline-offset: 0.2em;
+}
+
+.related-model-links a:hover,
+.related-model-links a:focus-visible {
+  color: var(--color-action);
+  text-decoration: underline;
+}
+
+.related-model-links a:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+
 .catalog-product-area {
   flex: 1 1 auto;
   min-width: 0;
@@ -16143,11 +16207,76 @@ img[src="/product-static/imports/WR-PFW-20260721T020528Z/4d684e60dddd51d91391e9f
 /* Audit mobile presentation: approved existing photo, never pixels from a sketch. */
 .hp-hero--catalog-home .hp-hero-photo { position: absolute; inset: 0; }
 @media (max-width: 768px) {
+  /* Single frame for all three slides, independent of decode and fade.
+     Keep the first chandelier, both Cloud tables and the third bed feet. */
+  .hp-hero--catalog-home {
+    gap: 1.25rem;
+  }
+
   .hp-hero--catalog-home .hp-hero-plate { min-height: 0; overflow: visible; background: var(--color-bg); }
-  .hp-hero--catalog-home .hp-hero-photo { position: relative; inset: auto; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; }
-  .hp-hero--catalog-home .hp-hero-img { object-fit: contain; object-position: center; }
+  .hp-hero--catalog-home .hp-hero-photo {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    aspect-ratio: 14 / 9;
+    overflow: hidden;
+  }
+
+  .hp-hero--catalog-home .hp-hero-img { object-fit: cover; object-position: center top; }
+  .hp-hero--catalog-home .hp-hero-img[data-slide="1"] { object-position: 75% center; }
+  .hp-hero--catalog-home .hp-hero-img[data-slide="2"] { object-position: center bottom; }
   .hp-hero--catalog-home .hp-hero-scrim { display: none; }
-  .hp-hero--catalog-home .hp-hero-panel { position: static; max-width: none; margin: 0; padding: var(--space-lg) var(--page-gutter); border-radius: 0; background: var(--color-bg); backdrop-filter: none; }
+
+  .hp-hero--catalog-home .hp-hero-panel {
+    position: static;
+    max-width: none;
+    margin: 0;
+    padding: 1.25rem var(--page-gutter) 0;
+    border-radius: 0;
+    background: var(--color-bg);
+    backdrop-filter: none;
+  }
+
+  .hp-hero--catalog-home .hp-hero-lead {
+    margin-top: var(--space-sm);
+    font-size: clamp(0.875rem, 4.25vw, 0.9375rem);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  /* CopyLines already separates the two parts with a text newline. */
+  .hp-hero--catalog-home .hp-hero-lead br { display: none; }
+  .hp-hero--catalog-home .hp-hero-actions { margin-top: var(--space-md); }
+  .hp-hero--catalog-home .hp-hero-actions .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  /* Three equal columns, then two. Preserve list order at every width. */
+  .hp-hero--catalog-home .hp-hero-markers {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.75rem var(--space-sm);
+    text-align: center;
+    line-height: 1.35;
+  }
+
+  .hp-hero--catalog-home .hp-hero-markers li {
+    grid-column: span 2;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .hp-hero--catalog-home .hp-hero-markers li:nth-child(n + 4) { grid-column: span 3; }
+  .hp-hero--catalog-home .hp-hero-markers .hp-index {
+    display: block;
+    margin: 0 0 0.125rem;
+    padding: 0;
+    border: 0;
+    translate: none;
+  }
 }
 /* Hit area and visible sample are different dimensions; no giant color tiles. */
 .product-card-selector-section .product-card-execution-swatch {

@@ -145,3 +145,33 @@
 .wr-footer[data-section="bespoke"] .logo-bespoke-badge span { opacity: 1; letter-spacing: 0.12em; }
 
 .wr-footer-secondary img { flex: none; width: 24px; height: 24px; margin-left: 18px; }
+
+/* Kids only. Align wordmark and three headings on a shared first row. */
+.wr-footer[data-section="kids"] .wr-footer-brand-link {
+  display: flex;
+  width: fit-content;
+  --logo-kids-gap: 10px;
+  --logo-kids-nudge-y: 0px;
+}
+.wr-footer[data-section="kids"] .wr-footer-small-wordmark { min-width: 0; }
+.wr-footer[data-section="kids"] .wr-footer-brand p { margin-top: 16px; }
+@media (min-width: 1101px) {
+  .wr-footer[data-section="kids"] .wr-footer-brand { padding-block: 0; }
+  .wr-footer[data-section="kids"] .wr-footer-brand-link,
+  .wr-footer[data-section="kids"] .wr-footer-column h3 {
+    box-sizing: border-box;
+    min-height: 46px;
+    margin-block: 0;
+    padding-block: 0;
+    display: flex;
+    align-items: center;
+  }
+  .wr-footer[data-section="kids"] .wr-footer-column ul { margin-top: 16px; }
+  .wr-footer[data-section="kids"] .wr-footer-brand p { font-size: clamp(16px, 1.38vw, 20px); line-height: 1.65; padding-top: 2px; }
+  .wr-footer[data-section="kids"] .wr-footer-brand p span + span { margin-top: 4px; }
+}
+@media (max-width: 759px) {
+  .wr-footer[data-section="kids"] .wr-footer-nav { gap: 32px; }
+  .wr-footer[data-section="kids"] .wr-footer-grid { gap: 36px; }
+  .wr-footer[data-section="kids"] .wr-footer-column a { min-height: 44px; }
+}

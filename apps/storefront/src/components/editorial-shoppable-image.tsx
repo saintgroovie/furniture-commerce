@@ -44,7 +44,9 @@ export function EditorialShoppableImage({
   useEffect(() => {
     if (!open) return
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) {
+      const target = event.target
+      if (target instanceof Node && !popover.current?.contains(target) &&
+          !triggers.current.get(open)?.contains(target)) {
         setOpen(null); setPinned(null)
       }
     }
@@ -94,15 +96,26 @@ export function EditorialShoppableImage({
         const anchorY = y / 100 * height
         const preferredTop = y > 50 ? anchorY - cardHeight - 24 : anchorY + 24
         const cardTop = Math.max(8, Math.min(preferredTop, height - cardHeight - 8))
+        // Bridge just the visible gap, without covering a second hotspot.
+        const above = cardTop + cardHeight <= anchorY
+        const distance = above ? anchorY - cardTop - cardHeight : cardTop - anchorY
+        const bridge = Math.max(0, distance - hitHeight / 2 + 1)
         const cardId = `${id}-${spot.handle}`
         const style = {
           left: `${x}%`, top: `${y}%`, width: hitWidth, height: hitHeight,
+          "--shop-bridge": `${bridge}px`,
           "--shop-card-width": `${cardWidth}px`, "--shop-card-offset": `${offset}px`,
         } as CSSProperties
         return (
           <div className={`wr-shop-region${expanded ? " is-open" : ""}`} style={style} key={spot.handle}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setOpen(spot.handle) }}
-            onPointerLeave={() => { if (pinned !== spot.handle) setOpen(null) }}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== "mouse" || root.current?.querySelector(":focus-visible")) return
+              setOpen(spot.handle)
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "mouse" || !expanded || event.currentTarget.querySelector(":focus-visible")) return
+              close(spot.handle, false)
+            }}
             onFocusCapture={() => {
               if (skipFocus.current) { skipFocus.current = false; return }
               setOpen(spot.handle)
@@ -118,9 +131,9 @@ export function EditorialShoppableImage({
                 setPinned(next); setOpen(next)
               }}><span className="wr-shop-dot" aria-hidden="true" /></button>
             {expanded && (
-              <div className="wr-shop-popover" id={cardId} ref={popover} style={{ top: cardTop - (anchorY - hitHeight / 2) }}>
+              <div className="wr-shop-popover" data-side={above ? "above" : "below"} id={cardId} ref={popover} style={{ top: cardTop - (anchorY - hitHeight / 2) }}>
                 <div className="wr-shop-card">
-                  <button type="button" className="wr-shop-close" aria-label={`Закрыть карточку: ${product.title}`} onClick={() => close(spot.handle, true)}>Закрыть</button>
+                  <button type="button" className="wr-shop-close" aria-label={`Закрыть карточку: ${product.title}`} onClick={() => close(spot.handle, true)}><span aria-hidden="true">×</span></button>
                   <strong>{product.title}</strong>
                   {product.priceLabel && <span className="wr-shop-price">{product.priceLabel}</span>}
                   <Link className="wr-shop-buy" href={product.href} aria-label={`${product.actionLabel}: ${product.title}`}>{product.actionLabel}<EditorialArrow /></Link>

@@ -62,11 +62,14 @@
 .wr-editorial a:focus-visible,.wr-editorial button:focus-visible { outline:2px solid var(--wr-editorial-accent); outline-offset:4px; }
 .wr-shop-hit:focus-visible { outline-offset:0!important; border-radius:3px; }
 .wr-shop-popover { position:absolute; left:50%; top:calc(50% + 24px); width:var(--shop-card-width); transform:translateX(var(--shop-card-offset)); z-index:20; pointer-events:auto; color:#2c2420; }
-.wr-shop-popover::before { content:""; position:absolute; inset:-18px; z-index:-1; }
-.wr-shop-card { background:#fff; padding:29px 0 0; overflow:hidden; border:1px solid #e8e3dd; box-shadow:0 4px 16px #2c242010; border-radius:4px; position:relative; display:flex; flex-direction:column; gap:5px; text-align:center; }
+.wr-shop-popover::before { content:""; position:absolute; inset-inline:0; height:var(--shop-bridge); }
+.wr-shop-popover[data-side="above"]::before { top:100%; }
+.wr-shop-popover[data-side="below"]::before { bottom:100%; }
+.wr-shop-card { background:#fff; padding:44px 0 0; overflow:hidden; border:1px solid #e8e3dd; box-shadow:0 4px 16px #2c242010; border-radius:4px; position:relative; display:flex; flex-direction:column; gap:5px; text-align:center; }
 .wr-shop-card strong { font-size:15px; line-height:1.4; font-weight:500; padding-inline:20px; }
 .wr-shop-price { font-size:14px; line-height:1.45; color:#746c64; }
-.wr-shop-close { position:absolute; right:9px; top:5px; min-height:24px; padding:0 4px; font-size:10px; color:#746c64; font-weight:400; line-height:1; }
+.wr-shop-close { position:absolute; right:0; top:0; width:44px; height:44px; display:grid; place-items:center; padding:0; font-size:21px; color:#61564d; font-weight:400; line-height:1; }
+.wr-shop-card .wr-shop-close:focus-visible { outline-offset:-5px; }
 .wr-shop-buy { display:flex; align-items:center; justify-content:center; gap:12px; background:linear-gradient(120deg,rgba(90,66,52,.13),rgba(90,66,52,.055)); color:#5a4234; border:0; border-top:1px solid rgba(90,66,52,.12); padding:13px 18px; font-size:14px; font-weight:500; line-height:1.4; min-height:46px; margin-top:9px; width:100%; border-radius:0; }
 .wr-shop-buy .wr-editorial-arrow { width:15px; height:15px; }
 .wr-shop-buy:hover { background:linear-gradient(120deg,rgba(90,66,52,.19),rgba(90,66,52,.09)); }
