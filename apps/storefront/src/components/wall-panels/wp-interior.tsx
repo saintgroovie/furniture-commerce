@@ -78,6 +78,7 @@ export function WpInterior() {
                 alt=""
                 style={frame.pos ? { objectPosition: frame.pos } : undefined}
                 className="wp-interior-layer"
+                data-step={step.id}
                 data-active={step.id === active ? "true" : "false"}
                 loading="lazy"
                 decoding="async"

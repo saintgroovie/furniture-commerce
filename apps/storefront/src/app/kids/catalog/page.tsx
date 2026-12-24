@@ -105,8 +105,6 @@ export default async function KidsCatalogPage({
         <CopyLines className="info-text" lines={kidsCatalogCopy.lead} />
       </div>
 
-      <CategoryLinks scope="kids" products={scoped} />
-
       <CatalogItemListJsonLd
         siteUrl={siteUrl}
         entries={catalogBrowseDisplayEntries(browseProducts, filterState)}
@@ -124,6 +122,7 @@ export default async function KidsCatalogPage({
           emptyFilteredBody: kidsCatalogCopy.emptyBody,
         }}
       />
+      <CategoryLinks scope="kids" products={scoped} />
       <RelatedModelLinks path="/kids/catalog" />
     </div>
   )

@@ -222,12 +222,16 @@ async function HomeShowcaseSections() {
 
   return (
     <>
-      <HomeClassics featured={featured} />
-
-      <section className="hp-section hp-rooms hp-wrap" aria-label={formatRuInline(sceneCaption)} data-reveal>
-        <p className="hp-rooms-caption">{formatRuInline(sceneCaption)}</p>
-        <HomeRoomScene scenes={scenes} />
-      </section>
+      <div className="hp-classics-and-rooms">
+        <HomeClassics featured={featured} />
+        <section className="hp-section hp-rooms hp-wrap" aria-labelledby="home-rooms-title" data-reveal>
+          <div className="hp-rooms-heading">
+            <h2 className="hp-section-title" id="home-rooms-title">Мебель в интерьере</h2>
+            <p className="hp-rooms-caption">{formatRuInline(sceneCaption)}</p>
+          </div>
+          <HomeRoomScene scenes={scenes} />
+        </section>
+      </div>
 
       <HomeCraft />
       <HomeKids products={kids} />

@@ -124,6 +124,12 @@ export function ProductCard({
 
   const contextParts = [collectionLabel, subcollectionLabel, article].filter(Boolean)
   const contextLine = contextParts.length > 0 ? contextParts.join(" · ") : null
+  // The merged Greenwich bed owns its filtered size count, even for a single match.
+  const variantHint = bed
+    ? (bed.count > 1 ? formatGroupHint(bed.count) : null)
+    : displayGroup && displayGroup.count > 1 && (displayGroup.memberChips?.length ?? 0) < 2
+      ? (displayGroup.hint ?? formatGroupHint(displayGroup.count))
+      : null
 
   const handle = product.handle ?? ""
   const isOliver = handle.startsWith("ol-")
@@ -338,17 +344,10 @@ export function ProductCard({
       <div className="card-body">
       <BodyLink href={productHref} className="card-link">
         <div className="card-text-stack">
-          {(contextLine || (displayGroup && displayGroup.count > 1)) && (
-            <div className="card-context-row">
-              {bed && bed.count > 1 && <span className="variant-hint">{formatGroupHint(bed.count)}</span>}
+          {(contextLine || variantHint) && (
+            <div className="card-context-row card-context-row--product">
               {contextLine && <span className="card-context">{contextLine}</span>}
-              {displayGroup &&
-                displayGroup.count > 1 &&
-                !(displayGroup.memberChips && displayGroup.memberChips.length > 1) && (
-                <span className="variant-hint">
-                  {displayGroup.hint ?? formatGroupHint(displayGroup.count)}
-                </span>
-              )}
+              {variantHint && <span className="variant-hint">{variantHint}</span>}
             </div>
           )}
           <h3>{displayTitle}</h3>

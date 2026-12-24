@@ -1962,22 +1962,11 @@ function ProductCardMediaGalleryCoreInner({
 
   const executionControlsMarkup = showExecutionControls ? (
         <div className="product-card-execution-controls">
-          {isPdp && displayHeroSrc ? (
-            <div className="pdp-execution-preview">
-              <PreparedPhotoImage
-                src={displayHeroSrc}
-                originalPhotoSource={derivativeFallbackBySrc[displayHeroSrc]}
-                alt={`${alt} — текущее исполнение`}
-                width={88}
-                height={88}
-                loading="lazy"
-                decoding="async"
-              />
-              <p aria-live="polite">
-                {[activeHeadboard?.label, activeUpholstery?.label, activeWood?.label]
-                  .filter(Boolean).join(" · ")}
-              </p>
-            </div>
+          {isPdp ? (
+            <p className="sr-only" aria-live="polite" aria-atomic="true">
+              {[activeHeadboard?.label, activeUpholstery?.label, activeWood?.label]
+                .filter(Boolean).join(" · ")}
+            </p>
           ) : null}
           {showHeadboard && (
             <div

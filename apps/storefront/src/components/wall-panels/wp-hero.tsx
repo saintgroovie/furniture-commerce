@@ -55,7 +55,6 @@ export function WpHero() {
               </a>
             </div>
           </div>
-          <p className="wp-hero-note">{hero.visualsNote}</p>
         </div>
       </div>
     </section>

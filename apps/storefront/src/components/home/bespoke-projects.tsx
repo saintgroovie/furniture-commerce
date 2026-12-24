@@ -1,3 +1,4 @@
+import { ProjectLink } from "./project-link"
 import type { CSSProperties } from "react"
 import { bespokeLanding } from "@/lib/woodright-copy"
 import { CopyLines } from "@/components/copy-lines"
@@ -20,15 +21,24 @@ export function BespokeProjects() {
         <ul className="bsp-proj-grid">
           {projects.cards.map((card, i) => (
             <li key={card.title} style={{ "--reveal-i": i } as CSSProperties}>
-              <span className="bsp-proj-index" aria-hidden="true">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <h3>{formatRuInline(card.title)}</h3>
-              <p>{formatRuInline(card.text)}</p>
-              <span className="bsp-proj-tag">{card.tag}</span>
+              <ProjectLink
+                className="bsp-project-card"
+                id={`project-0${i + 1}`}
+                href={`/partners/${card.slug}`}
+              >
+                <span className="bsp-proj-index" aria-hidden="true">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <h3>{formatRuInline(card.title)}</h3>
+                <p>{formatRuInline(card.text)}</p>
+                <span className="bsp-proj-tag">{card.tag}</span>
+              </ProjectLink>
             </li>
           ))}
         </ul>
+        <ProjectLink className="bsp-project-all" id="project-all" href="/partners">
+          Все партнёры
+        </ProjectLink>
         <p className="bsp-proj-foot">{formatRuInline(projects.footnote)}</p>
       </div>
     </section>

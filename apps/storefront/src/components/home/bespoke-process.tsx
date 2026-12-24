@@ -1,3 +1,4 @@
+import { ProcessTrack } from "./process-track"
 import type { CSSProperties } from "react"
 import { bespokeLanding } from "@/lib/woodright-copy"
 import { formatRuInline } from "@/lib/format-ru-copy"
@@ -15,7 +16,7 @@ export function BespokeProcess() {
       <h2 id="bsp-process-title" className="bsp-h2">
         {formatRuInline(process.title)}
       </h2>
-      <ol className="bsp-steps">
+      <ProcessTrack>
         {process.steps.map((step, i) => (
           <li
             key={step.title}
@@ -29,7 +30,7 @@ export function BespokeProcess() {
             <p>{formatRuInline(step.text)}</p>
           </li>
         ))}
-      </ol>
+      </ProcessTrack>
     </section>
   )
 }

@@ -4281,7 +4281,7 @@ button:disabled,
   padding-bottom: 0;
 }
 
-/* Premium finish sample: tight ring gap, fixed size (do not grow with column).
+/* Premium finish sample: fixed size (do not grow with column).
    ~¾ of the previous 40px cell so Цвет / Дерево rows stay denser. */
 .pdp-color-options-slot .product-card-execution-swatch {
   width: 30px;
@@ -4302,16 +4302,6 @@ button:disabled,
   border-radius: 2px;
   border: 1px solid color-mix(in srgb, var(--color-fg) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-bg) 35%, transparent);
-}
-
-.pdp-color-options-slot .product-card-execution-swatch:hover:not(:disabled):not(.is-unavailable) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-fg) 28%, transparent);
-}
-
-.pdp-color-options-slot .product-card-execution-swatch.is-active {
-  box-shadow:
-    0 0 0 1px var(--color-bg),
-    0 0 0 2px var(--color-fg);
 }
 
 .pdp-color-options-slot .product-card-execution-swatch:focus-visible {
@@ -4930,8 +4920,6 @@ button.pdp-material-trigger:focus-visible {
   background: #3d2b24;
 }
 
-/* Selected swatch: surface gap + calm dark ring - unambiguous but quiet */
-.product-card-execution-swatch.is-active,
 .product-card-color-swatch.is-active {
   border: 1px solid transparent;
   box-shadow:
@@ -5075,6 +5063,17 @@ a.product-card-member-chip:hover {
   margin-left: auto;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+.card-context-row--product {
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+
+.card-context-row--product .variant-hint {
+  white-space: normal;
+  text-align: right;
 }
 
 .card-choice {
@@ -5255,13 +5254,14 @@ a.product-card-member-chip:hover {
   word-spacing: -1px;
 }
 
-/* Same green as .kids-theme's --color-accent: the kids entry point reads
-   as part of the lead sentence, but signals the section switch by colour.
-   One size step below the lead (16px vs 15px): its 500 weight + colour
-   already carry emphasis, so equal size would make it outweigh the lead. */
+.catalog-hero-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-md);
+}
+
 .catalog-hero-kids-link {
-  /* Slight air after the room list before the Kids entry point. */
-  margin-inline-start: 0.25rem;
   color: #628c6a;
   font-size: 0.875rem;
   font-weight: 500;
@@ -5289,6 +5289,7 @@ a.product-card-member-chip:hover {
 }
 
 .catalog-controls {
+  --catalog-control-height: 44px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -5307,7 +5308,8 @@ a.product-card-member-chip:hover {
 .catalog-bespoke-cta {
   display: inline-flex;
   align-items: center;
-  height: 32px;
+  height: var(--catalog-control-height);
+  box-sizing: border-box;
   padding: 0 16px;
   border: 1px solid var(--color-action);
   border-radius: 999px;
@@ -5351,10 +5353,10 @@ a.product-card-member-chip:hover {
 .filter-tabs {
   /* Nested capsule math: outer R = pill R + pad + border, so the gap
      between the active fill and the track stroke stays even all the way
-     around the tip (not pinched at the apex). Height hugs the 32px tab
+     around the tip (not pinched at the apex). Height hugs the shared tab
      with no leftover flex slack — leftover vertical space was making the
      side gap 4px and the top/bottom gap 5px, which broke concentricity. */
-  --filter-tab-h: 32px;
+  --filter-tab-h: var(--catalog-control-height, 44px);
   --filter-tabs-pad: 4px;
   --filter-tabs-border-w: 1px;
   --filter-tabs-radius: calc(
@@ -6895,6 +6897,20 @@ a.product-card-member-chip:hover {
   display: flex;
   gap: var(--space-md);
   flex-wrap: wrap;
+}
+
+.catalog-category-links {
+  margin-top: var(--space-lg);
+  row-gap: var(--space-xs);
+  color: var(--color-fg-secondary);
+  font-size: 0.875rem;
+}
+
+.catalog-category-links a {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  min-height: 44px;
 }
 
 .nav-links-center {
@@ -9953,8 +9969,21 @@ button.pdp-size-chip:hover {
 
 /* ---- Room scene ------------------------------------------------------- */
 
+.hp-classics-and-rooms {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2rem, 4vw, 3rem);
+  min-width: 0;
+}
+
+.hp-rooms-heading {
+  max-width: 42rem;
+  margin-bottom: var(--space-lg);
+}
+
 .hp-rooms-caption {
-  margin: 0 0 var(--space-md);
+  margin: 12px 0 0;
+  text-wrap: balance;
   color: var(--color-fg-secondary);
   font-size: 1rem;
   max-width: 36rem;
@@ -10216,16 +10245,20 @@ button.pdp-size-chip:hover {
 
 /* ---- Kids scene -------------------------------------------------------- */
 
-.hp-kids {
-  background: var(--hp-kids-bg);
-}
-
 .hp-kids-inner {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 1.5fr;
+  grid-template-columns: minmax(18rem, 1fr) minmax(0, 2.25fr);
   gap: clamp(1.5rem, 4vw, 3rem);
   align-items: center;
-  padding-block: clamp(2.5rem, 6vw, 4.5rem);
+}
+
+.hp-kids-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hp-kids-copy .hp-section-title {
+  text-wrap: balance;
 }
 
 .hp-kids .hp-section-lead {
@@ -10238,6 +10271,10 @@ button.pdp-size-chip:hover {
 
 .hp-kids-cta .btn-primary {
   background: var(--hp-kids-accent);
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 .hp-kids-cta .btn-primary:hover:not(:disabled) {
@@ -10246,29 +10283,27 @@ button.pdp-size-chip:hover {
 
 .hp-kids-objects {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-md);
-  align-items: start;
 }
 
 .hp-kids-object {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  min-width: 0;
+  gap: var(--space-xs);
   text-decoration: none;
   color: inherit;
 }
 
 .hp-kids-object-media {
   display: block;
-  aspect-ratio: 4 / 5;
+  flex: none;
+  position: relative;
+  aspect-ratio: 1;
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
-}
-
-.hp-kids-object-media {
-  position: relative;
 }
 
 .hp-kids-object-media img {
@@ -10277,7 +10312,7 @@ button.pdp-size-chip:hover {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  padding: 8%;
+  padding: 3%;
   transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -10287,14 +10322,17 @@ button.pdp-size-chip:hover {
 }
 
 .hp-kids-object-title {
-  margin-top: var(--space-xs);
-  font-size: 0.8125rem;
+  margin-top: var(--space-sm);
+  overflow-wrap: anywhere;
+  font-size: clamp(0.9375rem, 1.15vw, 1.0625rem);
   line-height: 1.35;
   font-weight: 500;
 }
 
 .hp-kids-object-price {
-  font-size: 0.8125rem;
+  margin-top: auto;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
   color: #4c554c;
 }
 
@@ -10518,7 +10556,7 @@ a.btn.hp-final-btn:hover:not(:disabled),
   }
 
   .hp-kids-inner {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hp-project-inner {
@@ -10617,9 +10655,7 @@ a.btn.hp-final-btn:hover:not(:disabled),
     aspect-ratio: 4 / 3;
   }
 
-  /* 3×120 min tracks overflow ~320–360px; keep two columns on phone. */
   .hp-kids-objects {
-    grid-template-columns: 1fr 1fr;
     gap: var(--space-sm);
   }
 
@@ -10658,13 +10694,6 @@ a.btn.hp-final-btn:hover:not(:disabled),
     line-height: 1.45;
   }
 
-  .hp-kids-objects {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .hp-kids-objects .hp-kids-object:nth-child(3) {
-    display: none;
-  }
 }
 
 /* ---- Woodright Kids landing (/kids) ------------------------------------ */
@@ -11610,12 +11639,65 @@ a.btn.hp-kfinal-btn:hover:not(:disabled),
   display: flex;
   flex-direction: column;
   min-height: 240px;
-  padding: 26px 24px 28px;
+  min-width: 0;
   background: var(--bsp-deep);
   transition: background 0.35s;
 }
 
-.bsp-proj-grid li:hover {
+.bsp-project-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  padding: 26px 24px 28px;
+}
+
+.bsp-project-card::after {
+  content: "→" / "";
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  color: var(--bsp-gold);
+  font-size: 1.5rem;
+}
+
+.bsp-project-all,
+.bsp-project-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bsp-project-all { margin-top: 1rem; }
+.bsp-project-nav { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; }
+.bsp-project-nav a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.bsp-project-card:is(:focus, :target),
+.bsp-project-all:is(:focus, :target),
+.bsp-project-back:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bsp-project-card::after { transition: transform 220ms ease-out; }
+  .bsp-project-card:is(:hover, :focus-visible)::after { transform: translateX(5px); }
+  .px-case[data-project] { animation: open-bespoke-case 420ms cubic-bezier(.22, 1, .36, 1); }
+}
+
+@keyframes open-bespoke-case {
+  from { opacity: .25; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.bsp-proj-grid li:hover,
+.bsp-proj-grid li:focus-within {
   background: #2f4d58;
 }
 
@@ -11775,7 +11857,7 @@ a.btn.hp-kfinal-btn:hover:not(:disabled),
   border: 1px solid var(--color-accent);
 }
 
-.bsp-steps li.is-gold::before {
+.bsp-steps:not([data-motion]) li.is-gold::before {
   background: var(--bsp-gold);
   border-color: var(--bsp-gold);
 }
@@ -11798,6 +11880,41 @@ a.btn.hp-kfinal-btn:hover:not(:disabled),
   line-height: 1.5;
   color: var(--color-fg-secondary);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bsp-steps[data-motion="on"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--bsp-gold);
+    box-shadow: 0 0 0 5px rgb(184 145 73 / 14%);
+    transform: translate3d(var(--step-x), var(--step-y), 0);
+    pointer-events: none;
+  }
+
+  .bsp-steps :is(h3, p, .bsp-step-index) {
+    transform-origin: left center;
+    transition: transform 180ms ease-out, color 180ms ease-out;
+  }
+
+  .bsp-steps [data-active] h3 { transform: scale(1.06); }
+  .bsp-steps [data-active] p { color: inherit; }
+  .bsp-steps [data-active] .bsp-step-index {
+    transform: scale(1.2);
+    color: var(--color-accent);
+  }
+}
+
+.bsp-steps li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bsp-steps h3 { width: 94%; }
+.bsp-steps .bsp-step-index { display: inline-block; }
 
 /* 07 Final plate: lands on the footer rule */
 .bsp-final {
@@ -11881,12 +11998,23 @@ a.btn.bsp-final-btn:hover:not(:disabled),
   }
 
   .bsp-steps {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 32px;
   }
 
   .bsp-steps::before {
     display: none;
+  }
+
+  .bsp-steps li { padding: 0 0 0 34px; }
+  .bsp-steps li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 15px;
+    height: calc(100% + 17px);
+    width: 1px;
+    background: var(--color-border);
   }
 }
 
@@ -13529,12 +13657,6 @@ a.btn.bsp-final-btn:hover:not(:disabled),
 
   .hp-featured-card-large .hp-featured-media {
     aspect-ratio: 4 / 3;
-  }
-
-  .hp-kids-objects {
-    /* Phones cannot fit 3×120px tracks; use fluid 2-col until ≤480 authority. */
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-sm);
   }
 
   .hp-final {
@@ -15272,6 +15394,13 @@ a.btn.bsp-final-btn:hover:not(:disabled),
   margin-left: auto;
 }
 
+/* Match the sticky stage and the inline frame. Keep the right-hand handle. */
+.wp-interior-layer[data-step="door"],
+.wp-interior-step[data-step="door"] .wp-interior-frame img {
+  transform-origin: right center;
+  transform: scale(1.12);
+}
+
 .wp-interior-body {
   display: flex;
   flex-direction: column;
@@ -15914,6 +16043,9 @@ a.wp-bnav-item:hover .wp-bnav-arrow {
 
 /* One shared consent control in the footer flow; it never overlays buyer content. */
 .analytics-consent {
+  color: var(--color-fg);
+  border-radius: var(--radius-sm);
+  margin-top: var(--space-md);
   position: static;
   padding: var(--space-md);
   background: var(--color-bg, #faf8f5);
@@ -15948,12 +16080,6 @@ a.wp-bnav-item:hover .wp-bnav-arrow {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: center;
-}
-.analytics-consent-revoke {
-  position: static;
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: var(--space-sm) var(--space-md);
 }
 .analytics-consent-revoke-btn {
   min-height: 44px;
@@ -16048,24 +16174,15 @@ img[src="/product-static/imports/WR-PFW-20260721T020528Z/4d684e60dddd51d91391e9f
   border: 1px solid var(--color-border);
   border-radius: 3px;
 }
-.product-card-selector-section .product-card-execution-swatch.is-active { box-shadow: none; }
+/* Keep selection on the sample's own edge, separate from keyboard focus. */
+@media (hover: hover) {
+  .product-card-selector-section .product-card-execution-swatch:where(:enabled:hover) > :is(.product-card-execution-swatch-fill, .product-card-execution-swatch-img) {
+    border-color: color-mix(in srgb, var(--color-action) 28%, var(--color-border));
+  }
+}
 .product-card-selector-section .product-card-execution-swatch.is-active .product-card-execution-swatch-fill,
-.product-card-selector-section .product-card-execution-swatch.is-active .product-card-execution-swatch-img { outline: 2px solid var(--color-fg); outline-offset: 2px; }
-.product-card-selector-section .product-card-execution-swatch.is-active::before {
-  content: "✓";
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  z-index: 1;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  color: var(--color-bg);
-  background: var(--color-fg);
-  text-align: center;
-  font-size: 11px;
-  line-height: 15px;
-  pointer-events: none;
+.product-card-selector-section .product-card-execution-swatch.is-active .product-card-execution-swatch-img {
+  border-color: color-mix(in srgb, var(--color-action) 55%, var(--color-border));
 }
 .product-card-selector-section .product-card-execution-swatch:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 0; }
 .product-card-selector-section .product-card-model-chip { min-width: 44px; min-height: 44px; white-space: normal; }
@@ -16074,12 +16191,8 @@ img[src="/product-static/imports/WR-PFW-20260721T020528Z/4d684e60dddd51d91391e9f
 .product-card-selector-section .product-card-swatch-scroll-rail .product-card-swatch-scroll-rail__track { flex: 1 1 auto; min-width: 0; padding-inline: 2px; min-height: 48px; }
 .product-card-selector-section .product-card-swatch-scroll-arrow { position: static; inset: auto; transform: none; flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; background: var(--color-bg); }
 
-.pdp-execution-preview { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; }
-.pdp-execution-preview img { display: block; width: 88px; height: 88px; object-fit: contain; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg); }
-.pdp-execution-preview p { margin: 0; min-width: 0; font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
-
 /* Keep the optional second facet/type row from moving the useful SSR cards. */
-[data-catalog-pool] .filter-tabs { --filter-tab-h: 44px; min-block-size: calc(var(--filter-tab-h) + 2 * var(--filter-tabs-pad) + 2 * var(--filter-tabs-border-w)); }
+[data-catalog-pool] .filter-tabs { min-block-size: calc(var(--filter-tab-h) + 2 * var(--filter-tabs-pad) + 2 * var(--filter-tabs-border-w)); }
 .product-card-selector-section { container-type: inline-size; }
 @container (max-width: 160px) {
   .product-card-selector-section .product-card-swatch-scroll-rail {

@@ -52,8 +52,7 @@
 .wr-footer-invitation { display: grid; grid-template-columns: 55% 45%; }
 .wr-footer-photo { position: relative; min-width: 0; }
 .wr-footer-photo img { object-fit: cover; object-position: 50% 54%; }
-.wr-footer-photo[data-section="kids"] { background: linear-gradient(160deg, #f3f6f1, #e6ecdf 58%, #dbe4d3); }
-.wr-footer-photo[data-section="kids"] img { object-fit: contain; object-position: center; padding: clamp(24px, 4vw, 64px); mix-blend-mode: multiply; }
+.wr-footer-photo[data-section="kids"] img { object-fit: cover; object-position: 52% 68%; }
 .wr-footer-photo[data-section="bespoke"] img { object-position: 50% 50%; }
 .wr-footer-invitation-copy { padding: clamp(56px, 8.5vw, 136px) 4vw 3.5vw 5.3vw; }
 .wr-footer-eyebrow { margin: 0 0 28px; text-transform: uppercase; letter-spacing: 0.18em; font-size: 12px; line-height: 1.5; }
