@@ -6227,6 +6227,7 @@ a.product-card-member-chip:hover {
 
 /* Match the inset of .catalog-product-area while filters sit inside the grid. */
 @media (min-width: 769px) and (max-width: 1550px) {
+  .catalog-directory,
   .related-model-links {
     margin-inline-start: calc(176px + 2 * var(--space-lg));
   }
@@ -6960,18 +6961,106 @@ a.product-card-member-chip:hover {
   flex-wrap: wrap;
 }
 
-.catalog-category-links {
-  margin-top: var(--space-lg);
-  row-gap: var(--space-xs);
-  color: var(--color-fg-secondary);
-  font-size: 0.875rem;
+/* The two catalogue roots share a compact directory below the results. */
+.catalog-directory,
+.catalog-directory-roots,
+.catalog-category-links,
+.related-model-links--catalog ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-md);
 }
 
-.catalog-category-links a {
+.catalog-directory {
+  gap: var(--space-sm) var(--space-xl);
+  margin-block-start: var(--space-lg);
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.catalog-directory a,
+.related-model-links--catalog a {
   display: inline-flex;
   align-items: center;
-  color: inherit;
   min-height: 44px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-action);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.24em;
+}
+
+.catalog-directory a:hover,
+.related-model-links--catalog a:hover {
+  text-decoration-color: currentColor;
+}
+
+.catalog-directory .catalog-directory-all {
+  justify-content: center;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-action);
+  color: var(--color-surface);
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+}
+
+.catalog-directory .catalog-directory-all:hover {
+  background: var(--color-action-hover);
+}
+
+.catalog-directory-label,
+.related-model-links--catalog .catalog-picks-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-fg);
+}
+
+.related-model-links--catalog {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin-block-start: var(--space-sm);
+  padding-block-start: var(--space-sm);
+  border-block-start: 0;
+}
+
+.related-model-links--catalog h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.related-model-links--catalog .catalog-picks-note {
+  display: none;
+  font-weight: 400;
+  color: var(--color-fg-secondary);
+}
+
+[data-catalog-browse]:has(.catalog-active-chips) ~ .related-model-links--catalog .catalog-picks-note {
+  display: inline;
+}
+
+@container (min-width: 47rem) {
+  .related-model-links--catalog > section {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-md);
+  }
+}
+
+@media (max-width: 540px) {
+  .catalog-directory-roots,
+  .catalog-directory-roots a,
+  .catalog-category-links .catalog-directory-label {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 .nav-links-center {
@@ -16345,14 +16434,16 @@ img[src="/product-static/imports/WR-PFW-20260721T020528Z/4d684e60dddd51d91391e9f
   min-height: 28px;
 }
 
-/* A new arrow must not shrink the track during keyboard scrolling.
-   Only overflowing card rails need both slots. Narrow rails stack arrows below. */
+/* Overflowing card palettes share the same left edge as short rows.
+   Keep both arrow slots on the right so the track stays fixed during focus scroll.
+   At 160px and below the existing grid puts arrows on the next line. */
 @container (width > 160px) {
-  .product-card-rails .product-card-swatch-scroll-rail:has(> .product-card-swatch-scroll-arrow--next:only-of-type)::before,
-  .product-card-rails .product-card-swatch-scroll-rail:has(> .product-card-swatch-scroll-arrow--prev:only-of-type)::after {
-    content: "";
-    flex: 0 0 24px;
+  .product-card-rails .product-card-swatch-scroll-rail:has(> .product-card-swatch-scroll-arrow) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px 24px;
   }
+  .product-card-rails .product-card-swatch-scroll-arrow--prev { grid-area: 1 / 2; }
+  .product-card-rails .product-card-swatch-scroll-arrow--next { grid-area: 1 / 3; }
 }
 
 /* Keep the optional second facet/type row from moving the useful SSR cards. */

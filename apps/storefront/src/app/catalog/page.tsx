@@ -4,6 +4,7 @@ import Link from "next/link"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { ProductCard } from "@/components/product-card"
+import { catalogBrowseSnapshot } from "@/lib/catalog-browse-snapshot"
 import { CatalogBrowseClient } from "@/components/catalog-browse-client"
 import { CatalogFilterControls } from "@/components/catalog-filter-controls"
 import { getSiteUrl } from "@/lib/api/base"
@@ -19,7 +20,6 @@ import {
 } from "@/lib/catalog-browse-client-product"
 import {
   catalogBrowseDisplayEntries,
-  collectAtfBrowseProducts,
   scopeCatalogBrowsePool,
 } from "@/lib/catalog-browse-pool"
 import { CatalogItemListJsonLd } from "@/components/catalog-item-list-json-ld"
@@ -35,6 +35,7 @@ import {
 } from "@/lib/catalog-scope"
 import {
   catalogLegacyTypeRedirectQuery,
+  buildCatalogHref,
   parseCatalogFilterState,
 } from "@/lib/catalog-filter-params"
 import {
@@ -86,11 +87,8 @@ export default async function CatalogPage({
       bespokeOnly ? Promise.resolve(null) : getPromotionSlot(),
     ])
     promotionSlot = slot
-    const products = storeData.products ?? []
-    allRaw = (Array.isArray(products) ? products : []) as Record<
-      string,
-      unknown
-    >[]
+    if (!Array.isArray(storeData.products)) throw new Error("Malformed catalog")
+    allRaw = storeData.products as Record<string, unknown>[]
     kidsIds = (
       await resolveKidsProducts({
         storeProducts: allRaw,
@@ -109,6 +107,7 @@ export default async function CatalogPage({
           />
         </div>
         <div className="nav-links" style={{ marginTop: "1rem" }}>
+          <a href={buildCatalogHref("/catalog", filterState)}>Повторить загрузку</a>
           <Link href="/">{actions.toHome}</Link>
         </div>
       </div>
@@ -208,8 +207,7 @@ export default async function CatalogPage({
       <CatalogBrowseClient
         basePath="/catalog"
         initialState={filterState}
-        atfProducts={collectAtfBrowseProducts(browseProducts, filterState)}
-        poolRevision={crypto.randomUUID()}
+        snapshot={catalogBrowseSnapshot(browseProducts, filterState, jsonLdEntries)}
         poolScope="main"
         kidsProductIds={kidsProductIds}
         promotionSlot={toClientPromotionSlot(promotionSlot)}

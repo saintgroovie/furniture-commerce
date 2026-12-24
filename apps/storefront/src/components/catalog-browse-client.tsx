@@ -1,33 +1,21 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
-import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 import { ProductCard } from "@/components/product-card"
 import { PromotionCard } from "@/components/promotion-card"
 import { CatalogFilterControls } from "@/components/catalog-filter-controls"
 import { CopyLines } from "@/components/copy-lines"
-import { fetchStoreCatalogProducts } from "@/lib/api/catalog-browse-pool-client"
+import { HomeImg } from "@/components/home/home-img"
+import { catalogEnrichment } from "@/lib/api/catalog-browse-enrichment"
 import type { PromotionSlotPayload } from "@/lib/api/promotion-slot"
-import { toCatalogBrowseClientProducts } from "@/lib/catalog-browse-client-product"
-import {
-  scopeCatalogBrowsePool,
-  type CatalogBrowsePoolScope,
-} from "@/lib/catalog-browse-pool"
+import type { CatalogBrowseSnapshot } from "@/lib/catalog-browse-snapshot"
+import { catalogBrowseDisplayEntries, type CatalogBrowsePoolScope } from "@/lib/catalog-browse-pool"
 import { shouldShowPromotionWindow } from "@/lib/promotion-window-placement"
-import {
-  buildCatalogHref,
-  parseCatalogFilterState,
-} from "@/lib/catalog-filter-params"
-import {
-  applyCatalogFilters,
-  buildAllCatalogFacets,
-  sortDisplayEntries,
-  type CatalogFilterState,
-} from "@/lib/catalog-filters"
-import { groupProductsForDisplay } from "@/lib/display-group"
-import { isUnmodifiedPrimaryClick } from "@/lib/client/is-unmodified-primary-click"
-import { actions, catalogUiCopy, promotionCopy, states } from "@/lib/woodright-copy"
+import { buildCatalogHref } from "@/lib/catalog-filter-params"
+import type { CatalogFilterState } from "@/lib/catalog-filters"
+import { actions, catalogUiCopy, promotionCopy } from "@/lib/woodright-copy"
 import { catalogCardAtfFlags } from "@/lib/catalog-atf"
 
 export type CatalogBrowseCopy = {
@@ -38,42 +26,59 @@ export type CatalogBrowseCopy = {
 type Props = {
   basePath: "/catalog" | "/kids/catalog"
   initialState: CatalogFilterState
-  /**
-   * First-screen representatives. Used only when `hydratedPool` is absent.
-   */
-  atfProducts: Array<Record<string, unknown>>
-  /**
-   * Scoped browse products already loaded by the server render.
-   * When present, the client does not call `/store/catalog-products` again.
-   */
-  hydratedPool?: Array<Record<string, unknown>>
-  /** A fresh server read invalidates any browser pool from an older render. */
-  poolRevision?: string
+  snapshot: CatalogBrowseSnapshot
   poolScope: CatalogBrowsePoolScope
   kidsProductIds: string[]
   showBespokeCta?: boolean
   emptyCopy: CatalogBrowseCopy
   emptySecondaryHref?: string
   emptySecondaryLabel?: string
-  /**
-   * Resolved Promotion Window payload (server-fetched). Rendered once as a
-   * separate sticky window in the right gutter next to the grid (see
-   * `promotion-window-placement.ts`). `null` = plain catalog.
-   */
   promotionSlot?: PromotionSlotPayload | null
 }
 
-/**
- * SSR renders the first screen. The browser loads the complete pool directly
- * without rendering/serializing every catalog card in each server request.
- * A refreshed server read invalidates the previous browser snapshot.
- */
+function Preview({ item, upgrade }: {
+  item: CatalogBrowseSnapshot["tail"][number]
+  upgrade?: CatalogBrowseSnapshot["head"][number]
+}) {
+  // Do not remove a focused link as the additional options arrive.
+  const [focused, setFocused] = useState(false)
+  if (upgrade && !focused) {
+    return <ProductCard product={upgrade.product as never} displayGroup={upgrade.displayGroup} />
+  }
+  return (
+    <div
+      className="card product-card"
+      data-catalog-preview=""
+      onFocus={() => setFocused(true)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+      }}
+    >
+      <div className="product-card-media-switcher">
+        <Link href={item.href} prefetch={false} className="product-card-media-link card-link" aria-label={item.title}>
+          {item.image ? (
+            <HomeImg surface="CATALOG_CARD" className="card-img" src={item.image} alt="" loading="lazy" />
+          ) : (
+            <div className="card-img card-img-placeholder" aria-hidden="true" />
+          )}
+        </Link>
+      </div>
+      <div className="card-body">
+        <Link href={item.href} prefetch={false} className="card-link">
+          <div className="card-text-stack">
+            <h3>{item.title}</h3>
+            {item.price && <p className="price">{item.price}</p>}
+          </div>
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 export function CatalogBrowseClient({
   basePath,
   initialState,
-  atfProducts,
-  hydratedPool,
-  poolRevision = "initial",
+  snapshot,
   poolScope,
   kidsProductIds,
   showBespokeCta = false,
@@ -83,81 +88,34 @@ export function CatalogBrowseClient({
   promotionSlot = null,
 }: Props) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const hasHydratedPool = Array.isArray(hydratedPool)
-  // Next synchronizes this hook for both Link navigation and native history
-  // changes. A retained catalog component must follow the current URL too.
-  const state = useMemo(
-    () => searchParams ? parseCatalogFilterState(Object.fromEntries(searchParams)) : initialState,
-    [searchParams, initialState]
+  const resource = useMemo(
+    () => catalogEnrichment(poolScope, kidsProductIds, snapshot.revision),
+    [poolScope, kidsProductIds, snapshot.revision]
   )
-  const [fetchedPool, setFetchedPool] = useState<{
-    revision: string; status: "full" | "error"; products?: Array<Record<string, unknown>>
-  } | null>(null)
-  const [retryTick, setRetryTick] = useState(0)
-  const [, startTransition] = useTransition()
-  const currentRead = fetchedPool?.revision === poolRevision ? fetchedPool : null
-  const pool = hasHydratedPool ? hydratedPool : currentRead?.products
-  const poolStatus: "atf" | "full" | "error" = hasHydratedPool ? "full" : currentRead?.status ?? "atf"
-  const products = pool ?? atfProducts
-  const poolReady = poolStatus === "full"
-  const kidsKey = kidsProductIds.join(",")
-
-  useEffect(() => {
-    if (hasHydratedPool) return
-    let cancelled = false
-    const controller = new AbortController()
-    ;(async () => {
-      try {
-        const raw = await fetchStoreCatalogProducts(controller.signal)
-        const ids = kidsKey ? kidsKey.split(",") : []
-        const scoped = toCatalogBrowseClientProducts(
-          scopeCatalogBrowsePool(raw, poolScope, ids)
-        )
-        if (!cancelled) {
-          setFetchedPool({ revision: poolRevision, status: "full", products: scoped })
-        }
-      } catch {
-        if (!cancelled) setFetchedPool({ revision: poolRevision, status: "error" })
-      }
-    })()
-    return () => {
-      cancelled = true
-      controller.abort()
-    }
-  }, [hasHydratedPool, poolScope, kidsKey, poolRevision, retryTick])
+  const pool = useSyncExternalStore(resource.subscribe, resource.snapshot, resource.server)
+  // Keep one committed RSC result for the URL, facets, order and counts.
+  // The optional read only upgrades previews to interactive cards.
+  const enriched = useMemo(() => {
+    if (!Array.isArray(pool)) return null
+    const entries = catalogBrowseDisplayEntries(pool, initialState)
+    return new Map(entries.map(entry => [String(entry.product.id), entry]))
+  }, [pool, initialState])
+  const displayEntries = useMemo(() => [
+    ...snapshot.head,
+    ...snapshot.tail,
+  ], [snapshot])
+  const poolStatus = snapshot.revision === null || (enriched && snapshot.tail.every(item => enriched.has(item.id)))
+    ? "full" : pool === "loading" ? "atf" : "error"
 
   const onClientNavigate = useCallback(
     (next: CatalogFilterState) => {
-      const href = buildCatalogHref(basePath, next)
-      // Let one router transaction own both URL/history and the fresh RSC.
-      // A separate native push followed by refresh can race a fast Back.
-      startTransition(() => {
-        if (href !== `${window.location.pathname}${window.location.search}`) {
-          router.push(href, { scroll: false })
-        } else {
-          router.refresh()
-        }
-      })
+      // A single router transaction also supersedes an in-flight selection
+      // when the user immediately returns to the currently committed URL.
+      router.push(buildCatalogHref(basePath, next), { scroll: false })
     },
     [basePath, router]
   )
 
-  const filtered = useMemo(
-    () => applyCatalogFilters(products, state),
-    [products, state]
-  )
-  const facets = useMemo(
-    () => buildAllCatalogFacets(products, state),
-    [products, state]
-  )
-  const displayEntries = useMemo(
-    () => sortDisplayEntries(groupProductsForDisplay(filtered), state.sort),
-    [filtered, state.sort]
-  )
-
-  /* Promotion Window lives outside the grid (right gutter rail).
-     ItemList JSON-LD is server-rendered (slim id/title), not in this client. */
   const promotionWindow = shouldShowPromotionWindow(promotionSlot, displayEntries.length) ? (
     <aside className="catalog-promo-sidebar" aria-label={promotionCopy.windowLabel}>
       <div className="catalog-promo-panel">
@@ -166,101 +124,67 @@ export function CatalogBrowseClient({
     </aside>
   ) : null
 
-  let dataState: "error" | "loading" | "empty" | "success" = "success"
-  if (!poolReady) dataState = poolStatus === "error" ? "error" : "loading"
-  else if (displayEntries.length === 0) dataState = "empty"
-
-  const poolBanner =
-    poolStatus === "error" ? (
-      <div className="status-message" data-catalog-pool-error="">
-        <p style={{ fontWeight: 500 }}>{catalogUiCopy.poolIncomplete}</p>
-        <div
-          className="nav-links nav-links-center"
-          style={{ marginTop: "1rem" }}
-        >
-          <button
-            type="button"
-            className="catalog-search-btn"
-            onClick={() => {
-              setFetchedPool(null)
-              setRetryTick((n) => n + 1)
-            }}
-          >
-            {catalogUiCopy.poolRetry}
-          </button>
-        </div>
-      </div>
-    ) : null
-
   let grid: ReactNode
   if (displayEntries.length > 0) {
     grid = (
-          <ul className="product-grid catalog-product-grid">
-            {displayEntries.map((entry, index) => {
-              const atf = catalogCardAtfFlags(index)
-              return (
-              <li key={(entry.product as Record<string, unknown>).id as string}>
-                <ProductCard
-                  product={entry.product as never}
-                  displayGroup={entry.displayGroup}
-                  priorityHero={atf.priorityHero}
-                  atfHero={atf.atfHero}
-                />
-              </li>
-              )
-            })}
-          </ul>
+      <ul className="product-grid catalog-product-grid">
+        {displayEntries.map((entry, index) => {
+          if (!("product" in entry)) {
+            return <li key={entry.id}><Preview item={entry} upgrade={enriched?.get(entry.id)} /></li>
+          }
+          const atf = catalogCardAtfFlags(index)
+          return (
+            <li key={String(entry.product.id)}>
+              <ProductCard
+                product={entry.product as never}
+                displayGroup={entry.displayGroup}
+                priorityHero={atf.priorityHero}
+                atfHero={atf.atfHero}
+              />
+            </li>
+          )
+        })}
+      </ul>
     )
-  } else if (!poolReady && poolStatus === "error") {
-    grid = null
-  } else if (!poolReady) {
-    grid = <p className="info-text">{states.loadingCatalog}</p>
   } else {
     grid = (
-          <div className="status-message catalog-empty-state">
-            <p style={{ fontWeight: 500 }}>{emptyCopy.emptyFilteredTitle}</p>
-            <CopyLines lines={emptyCopy.emptyFilteredBody} />
-            <div
-              className="nav-links nav-links-center"
-              style={{ marginTop: "1rem" }}
-            >
-              <Link
-                href={basePath}
-                onClick={(e) => {
-                  if (!isUnmodifiedPrimaryClick(e)) return
-                  e.preventDefault()
-                  onClientNavigate({ category: [], collection: [] })
-                }}
-              >
-                {actions.resetFilters}
-              </Link>
-              {emptySecondaryHref && emptySecondaryLabel ? (
-                <Link href={emptySecondaryHref}>{emptySecondaryLabel}</Link>
-              ) : null}
-            </div>
-          </div>
+      <div className="status-message catalog-empty-state">
+        <p style={{ fontWeight: 500 }}>{emptyCopy.emptyFilteredTitle}</p>
+        <CopyLines lines={emptyCopy.emptyFilteredBody} />
+        <div className="nav-links nav-links-center" style={{ marginTop: "1rem" }}>
+          <Link href={basePath} scroll={false}>{actions.resetFilters}</Link>
+          {emptySecondaryHref && emptySecondaryLabel ? (
+            <Link href={emptySecondaryHref}>{emptySecondaryLabel}</Link>
+          ) : null}
+        </div>
+      </div>
     )
   }
 
   return (
     <div
-      data-state={dataState}
+      data-state={displayEntries.length ? "success" : "empty"}
       data-catalog-browse="client"
       data-catalog-pool={poolStatus}
-      aria-busy={poolStatus === "atf"}
     >
       <CatalogFilterControls
         basePath={basePath}
-        state={state}
-        facets={facets}
+        state={initialState}
+        facets={snapshot.facets}
         resultCount={displayEntries.length}
-        resultCountPending={!poolReady}
         showBespokeCta={showBespokeCta}
         onClientNavigate={onClientNavigate}
         sideRail={promotionWindow}
       >
-        {poolBanner}
         {grid}
+        {poolStatus === "error" && (
+          <p role="status" className="info-text" data-catalog-pool-error="">
+            Дополнительные варианты можно посмотреть в карточках товаров.{" "}
+            <button className="catalog-search-btn" type="button" onClick={() => window.location.reload()}>
+              {catalogUiCopy.poolRetry}
+            </button>
+          </p>
+        )}
       </CatalogFilterControls>
     </div>
   )

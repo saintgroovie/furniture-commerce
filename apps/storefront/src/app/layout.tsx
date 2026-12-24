@@ -6,6 +6,7 @@ import { notFound } from "next/navigation"
 import { getProduct, NOT_FOUND } from "@/lib/api/products"
 import { getCachedRoomSetStorefrontBySlug, NOT_FOUND as ROOM_NOT_FOUND } from "@/lib/api/room-sets"
 import { StorefrontAnalytics } from "@/components/storefront-analytics"
+import { CatalogDocumentBoundary } from "@/components/catalog-document-boundary"
 import { CatalogFreshness } from "@/components/catalog-freshness"
 import { getSiteUrl } from "@/lib/api/base"
 import {
@@ -139,6 +140,11 @@ export default async function RootLayout({
   const headerList = await headers()
   await rejectUnpublishedProduct(headerList)
   await rejectMissingRoom(headerList)
+  const entryPath = headerList.get("x-woodright-pathname")
+  const outlet =
+    entryPath === "/catalog" || entryPath === "/kids/catalog" ? (
+      <CatalogDocumentBoundary entryPath={entryPath}>{children}</CatalogDocumentBoundary>
+    ) : children
   const nonce = headerList.get("x-nonce") ?? undefined
   const analytics = loadAnalyticsPublicConfig()
   const ymConsent = analytics.yandexMetrikaId
@@ -271,7 +277,7 @@ export default async function RootLayout({
           <MobileNav />
         </SiteHeader>
         <main id="main-content" className="container page-section" tabIndex={-1}>
-          <LegacyRu4Boundary>{children}</LegacyRu4Boundary>
+          <LegacyRu4Boundary>{outlet}</LegacyRu4Boundary>
         </main>
         <SiteFooter year={new Date().getFullYear()}>
           {analytics.yandexMetrikaId ? (

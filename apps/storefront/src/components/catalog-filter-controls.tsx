@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useOptimistic,
   useRef,
   useState,
   useSyncExternalStore,
@@ -37,7 +38,7 @@ import {
   type BuyerClosePeerDetail,
 } from "@/lib/buyer-dialog-a11y"
 import { useCspNonce } from "@/lib/csp-nonce"
-import { a11yCopy, catalogUiCopy, nav as navCopy, states } from "@/lib/woodright-copy"
+import { a11yCopy, catalogUiCopy, nav as navCopy } from "@/lib/woodright-copy"
 
 function subscribeBuyerMobileMq(onChange: () => void) {
   const mq = window.matchMedia(BUYER_MOBILE_MQ)
@@ -59,10 +60,7 @@ type Props = {
   facets: CatalogFacets
   resultCount: number
   showBespokeCta?: boolean
-  /**
-   * When set, filter changes stay on the client (history.pushState + local
-   * recompute). App Router does not refetch the page / Medusa.
-   */
+  /** Route updates are owned by the parent browse component. */
   onClientNavigate?: (next: CatalogFilterState) => void
   children: ReactNode
   /**
@@ -71,8 +69,6 @@ type Props = {
    * sidebar on the left; the caller owns the `<aside>` markup.
    */
   sideRail?: ReactNode
-  /** Full browse pool not yet authoritative (ATF slice or fetch error). */
-  resultCountPending?: boolean
 }
 
 function toggleMulti(values: string[], value: string): string[] {
@@ -97,7 +93,7 @@ function tabBox(tab: HTMLElement): PillBox {
    rect (not 3-part caps). Cap/mid seams and scaleX made the tip arc drift
    off the track's concentric radius; one border-radius matches the track
    math exactly (outer R = pill R + pad + border). Width transition is OK
-   here — optimistic pendingType starts the glide before the grid re-render. */
+   here — optimistic selection starts the glide before the grid re-render. */
 function layoutPillBox(el: HTMLElement, box: PillBox) {
   el.style.transform = `translate3d(${box.left}px, ${box.top}px, 0)`
   el.style.width = `${box.width}px`
@@ -135,18 +131,20 @@ const FILTER_FIT_BOOTSTRAP = `(() => {
 
 export function CatalogFilterControls({
   basePath,
-  state,
+  state: committedState,
   facets,
   resultCount,
   showBespokeCta = false,
   onClientNavigate,
   children,
   sideRail = null,
-  resultCountPending = false,
 }: Props) {
   const router = useRouter()
   const cspNonce = useCspNonce()
   const [isPending, startTransition] = useTransition()
+  // Compose rapid clicks from the latest intent. React drops that intent on
+  // cancellation or Back; results and counts stay on the committed snapshot.
+  const [state, select] = useOptimistic(committedState)
   const priceFormId = useId()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchDraft, setSearchDraft] = useState(state.q ?? "")
@@ -232,22 +230,7 @@ export function CatalogFilterControls({
     if (ghost) delete ghost.dataset.shown
   }, [])
 
-  /* Optimistic active tab: the pill + label colors switch on click, not when
-     the route change lands. Without this the glide starts only after the new
-     RSC payload arrives and the grid re-renders — exactly when the main
-     thread is busiest — so the animation used to begin with a visible lag
-     and stutter. `pendingType` mirrors the clicked tab until state.type
-     catches up, then resets (see effect below). */
-  const [pendingType, setPendingType] = useState<{
-    type: CatalogFilterState["type"] | undefined
-  } | null>(null)
-  const [typeForPending, setTypeForPending] = useState(state.type)
-  if (state.type !== typeForPending) {
-    setTypeForPending(state.type)
-    if (pendingType) setPendingType(null)
-  }
-
-  const activeType = pendingType ? pendingType.type : state.type
+  const activeType = state.type
 
   useLayoutEffect(() => {
     measureTabIndicator()
@@ -400,6 +383,7 @@ export function CatalogFilterControls({
     (next: CatalogFilterState) => {
       if (onClientNavigate) {
         startTransition(() => {
+          select(next)
           onClientNavigate(next)
         })
         return
@@ -409,7 +393,7 @@ export function CatalogFilterControls({
         router.push(href)
       })
     },
-    [basePath, router, onClientNavigate]
+    [basePath, router, onClientNavigate, select]
   )
 
   const onFilterLinkClick = useCallback(
@@ -484,6 +468,7 @@ export function CatalogFilterControls({
         </span>
         <div className="catalog-type-chips-track" ref={typeChipsRef}>
           <Link
+            prefetch={false}
             href={buildCatalogHref(basePath, { ...state, category: [] })}
             className={
               state.category.length === 0
@@ -507,6 +492,7 @@ export function CatalogFilterControls({
             }
             return (
               <Link
+                prefetch={false}
                 key={opt.value}
                 href={buildCatalogHref(basePath, next)}
                 className={
@@ -519,7 +505,7 @@ export function CatalogFilterControls({
                 onClick={(e) => onFilterLinkClick(e, next)}
               >
                 {opt.label}
-                <span className="catalog-type-chip-count">{resultCountPending ? "…" : opt.count}</span>
+                <span className="catalog-type-chip-count">{opt.count}</span>
                 {isActive && (
                   <span className="sr-only">{catalogUiCopy.typeChipSelected}</span>
                 )}
@@ -536,6 +522,7 @@ export function CatalogFilterControls({
         <h2>Фильтры</h2>
         {active && (
           <Link
+            prefetch={false}
             href={basePath}
             className="catalog-filter-panel-reset"
             scroll={false}
@@ -644,6 +631,7 @@ export function CatalogFilterControls({
           <legend>Коллекции</legend>
           <div className="catalog-filter-checks">
             <Link
+              prefetch={false}
               href={buildCatalogHref(basePath, { ...state, collection: [] })}
               className={
                 state.collection.length === 0
@@ -658,7 +646,7 @@ export function CatalogFilterControls({
             >
               <span>Все</span>
               <span className="catalog-filter-count">
-                {resultCountPending ? "…" : facets.collectionAllCount}
+                {facets.collectionAllCount}
               </span>
             </Link>
             {facets.collections.map((opt) => {
@@ -669,6 +657,7 @@ export function CatalogFilterControls({
               }
               return (
                 <Link
+                  prefetch={false}
                   key={opt.value}
                   href={buildCatalogHref(basePath, next)}
                   className={
@@ -681,7 +670,7 @@ export function CatalogFilterControls({
                   onClick={(e) => onFilterLinkClick(e, next)}
                 >
                   <span>{opt.label}</span>
-                  <span className="catalog-filter-count">{resultCountPending ? "…" : opt.count}</span>
+                  <span className="catalog-filter-count">{opt.count}</span>
                 </Link>
               )
             })}
@@ -694,6 +683,7 @@ export function CatalogFilterControls({
           <legend>Тип изделия</legend>
           <div className="catalog-filter-checks">
             <Link
+              prefetch={false}
               href={buildCatalogHref(basePath, { ...state, category: [] })}
               className={
                 state.category.length === 0
@@ -706,7 +696,7 @@ export function CatalogFilterControls({
             >
               <span>Все</span>
               <span className="catalog-filter-count">
-                {resultCountPending ? "…" : facets.categoryAllCount}
+                {facets.categoryAllCount}
               </span>
             </Link>
             {facets.categories.map((opt) => {
@@ -717,6 +707,7 @@ export function CatalogFilterControls({
               }
               return (
                 <Link
+                  prefetch={false}
                   key={opt.value}
                   href={buildCatalogHref(basePath, next)}
                   className={
@@ -729,7 +720,7 @@ export function CatalogFilterControls({
                   onClick={(e) => onFilterLinkClick(e, next)}
                 >
                   <span>{opt.label}</span>
-                  <span className="catalog-filter-count">{resultCountPending ? "…" : opt.count}</span>
+                  <span className="catalog-filter-count">{opt.count}</span>
                 </Link>
               )
             })}
@@ -743,7 +734,7 @@ export function CatalogFilterControls({
         <CatalogPriceFilter
           priceMin={state.priceMin}
           priceMax={state.priceMax}
-          priceRange={resultCountPending ? null : facets.priceRange}
+          priceRange={facets.priceRange}
           formId={priceFormId}
           mobile={mobileOpen}
           onApply={(priceMin, priceMax) => {
@@ -786,13 +777,12 @@ export function CatalogFilterControls({
             />
           )}
           <Link
+            prefetch={false}
             href={buildCatalogHref(basePath, { ...state, type: undefined })}
             className={!activeType ? "filter-tab filter-tab-active" : "filter-tab"}
             scroll={false}
             onClick={(e) =>
-              onFilterLinkClick(e, { ...state, type: undefined }, () =>
-                setPendingType({ type: undefined })
-              )
+              onFilterLinkClick(e, { ...state, type: undefined })
             }
           >
             Все
@@ -806,6 +796,7 @@ export function CatalogFilterControls({
             const next = { ...state, type: nextType }
             return (
               <Link
+                prefetch={false}
                 key={opt.value}
                 href={buildCatalogHref(basePath, next)}
                 className={
@@ -813,9 +804,7 @@ export function CatalogFilterControls({
                 }
                 scroll={false}
                 onClick={(e) =>
-                  onFilterLinkClick(e, next, () =>
-                    setPendingType({ type: nextType })
-                  )
+                  onFilterLinkClick(e, next)
                 }
               >
                 {PRODUCT_TYPE_FILTER_LABELS[opt.value] ?? opt.label}
@@ -894,9 +883,7 @@ export function CatalogFilterControls({
             )}
           </div>
           <p className="catalog-result-count" aria-live="polite">
-            {resultCountPending
-              ? states.loadingCatalog
-              : `Найдено ${resultCount}`}
+            {`Найдено ${resultCount}`}
           </p>
           <button type="submit" className="catalog-search-btn">
             {catalogUiCopy.searchSubmit}
@@ -1098,6 +1085,7 @@ function ActiveChip({
     <span className="catalog-active-chip">
       {label}
       <Link
+        prefetch={false}
         href={removeHref}
         scroll={false}
         aria-label={`Убрать фильтр ${label}`}
