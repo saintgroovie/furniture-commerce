@@ -2,6 +2,7 @@ import { RelatedModelLinks } from "@/components/related-model-links"
 import { CategoryLinks } from "@/components/category-links"
 import Link from "next/link"
 import type { Metadata } from "next"
+import { catalogBrowseSnapshot } from "@/lib/catalog-browse-snapshot"
 import { CatalogBrowseClient } from "@/components/catalog-browse-client"
 import { CatalogItemListJsonLd } from "@/components/catalog-item-list-json-ld"
 import { getSiteUrl } from "@/lib/api/base"
@@ -9,14 +10,13 @@ import { getCatalogProducts } from "@/lib/api/products"
 import { toCatalogBrowseClientProducts } from "@/lib/catalog-browse-client-product"
 import {
   catalogBrowseDisplayEntries,
-  collectAtfBrowseProducts,
   scopeCatalogBrowsePool,
 } from "@/lib/catalog-browse-pool"
 import {
   fetchKidsRoomSetMembership,
   resolveKidsProducts,
 } from "@/lib/kids"
-import { parseCatalogFilterState } from "@/lib/catalog-filter-params"
+import { buildCatalogHref, parseCatalogFilterState } from "@/lib/catalog-filter-params"
 import { actions, kidsCatalogCopy, seo } from "@/lib/woodright-copy"
 import { pageTitle } from "@/lib/page-title"
 import { CopyLines } from "@/components/copy-lines"
@@ -48,9 +48,8 @@ export default async function KidsCatalogPage({
       getCatalogProducts(),
       fetchKidsRoomSetMembership(),
     ])
-    const storeProducts = (storeData.products ?? []) as Array<
-      Record<string, unknown>
-    >
+    if (!Array.isArray(storeData.products)) throw new Error("Malformed catalog")
+    const storeProducts = storeData.products as Record<string, unknown>[]
     const kidsData = await resolveKidsProducts({ storeProducts, membership })
     scoped = scopeCatalogBrowsePool(
       storeProducts,
@@ -65,6 +64,7 @@ export default async function KidsCatalogPage({
           <CopyLines className="info-text" lines={kidsCatalogCopy.loadError} />
         </div>
         <div className="nav-links" style={{ marginTop: "1rem" }}>
+          <a href={buildCatalogHref("/kids/catalog", filterState)}>Повторить загрузку</a>
           <Link href="/kids">В детскую секцию</Link>
         </div>
       </div>
@@ -94,6 +94,7 @@ export default async function KidsCatalogPage({
 
   const browseProducts = toCatalogBrowseClientProducts(scoped)
   const siteUrl = getSiteUrl()
+  const jsonLdEntries = catalogBrowseDisplayEntries(browseProducts, filterState)
   const kidsProductIds = scoped
     .map((p) => String(p.id ?? ""))
     .filter(Boolean)
@@ -107,13 +108,12 @@ export default async function KidsCatalogPage({
 
       <CatalogItemListJsonLd
         siteUrl={siteUrl}
-        entries={catalogBrowseDisplayEntries(browseProducts, filterState)}
+        entries={jsonLdEntries}
       />
       <CatalogBrowseClient
         basePath="/kids/catalog"
         initialState={filterState}
-        atfProducts={collectAtfBrowseProducts(browseProducts, filterState)}
-        poolRevision={crypto.randomUUID()}
+        snapshot={catalogBrowseSnapshot(browseProducts, filterState, jsonLdEntries)}
         poolScope="kids"
         kidsProductIds={kidsProductIds}
         showBespokeCta

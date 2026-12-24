@@ -245,12 +245,18 @@ function countDisplayEntriesByKey(
   products: Record<string, unknown>[],
   getKey: (p: Record<string, unknown>) => string | null
 ): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const entry of groupProductsForDisplay(products)) {
-    const key = getKey(entry.product)
+  // Count after narrowing to the option, exactly as an actual click does.
+  // A family can have members on different sides of the selected facet.
+  const buckets = new Map<string, Record<string, unknown>[]>()
+  for (const product of products) {
+    const key = getKey(product)
     if (!key) continue
-    counts.set(key, (counts.get(key) ?? 0) + 1)
+    const bucket = buckets.get(key)
+    if (bucket) bucket.push(product)
+    else buckets.set(key, [product])
   }
+  const counts = new Map<string, number>()
+  for (const [key, bucket] of buckets) counts.set(key, groupProductsForDisplay(bucket).length)
   return counts
 }
 
@@ -311,26 +317,14 @@ function facetsFromPools(
   state: CatalogFilterState,
   pools: FacetPools
 ): CatalogFacets {
-  const typeCounts = new Map<string, number>()
-  const currentTypeCounts = new Map<string, number>()
-  for (const p of products) {
-    const pt = (p.product_classification as { product_type?: string } | undefined)
-      ?.product_type
-    if (pt === "STANDARD" || pt === "CONFIGURABLE" || pt === "BESPOKE") {
-      typeCounts.set(pt, (typeCounts.get(pt) ?? 0) + 1)
-    }
-  }
-  for (const p of pools.type) {
-    const pt = (p.product_classification as { product_type?: string } | undefined)
-      ?.product_type
-    if (pt === "STANDARD" || pt === "CONFIGURABLE" || pt === "BESPOKE") {
-      currentTypeCounts.set(pt, (currentTypeCounts.get(pt) ?? 0) + 1)
-    }
-  }
+  const typeKey = (p: Record<string, unknown>) =>
+    (p.product_classification as { product_type?: string } | undefined)?.product_type ?? null
+  const typeKeys = new Set(products.map(typeKey))
+  const currentTypeCounts = countDisplayEntriesByKey(pools.type, typeKey)
 
   const tabTypes = ["STANDARD", "CONFIGURABLE"] as const
   const types = tabTypes
-    .filter((value) => typeCounts.has(value) || state.type === value)
+    .filter((value) => typeKeys.has(value) || state.type === value)
     .map((value) => ({
       value,
       label: PRODUCT_TYPE_FILTER_LABELS[value] ?? value,

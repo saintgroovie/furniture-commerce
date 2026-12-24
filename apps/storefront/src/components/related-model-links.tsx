@@ -438,7 +438,16 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
 export function RelatedModelLinks({ path }: { path: string }) {
   const groups = groupsByPath[path] ?? []
   if (!groups.length) return null
-  return <aside aria-label="Другие подходящие модели" className="related-model-links">
+  const catalogue = path === "/catalog" || path === "/kids/catalog"
+  return <aside
+    aria-label="Другие подходящие модели"
+    className={catalogue ? "related-model-links related-model-links--catalog" : "related-model-links"}
+  >
+    {catalogue && (
+      <p className="catalog-picks-label">
+        Подборки моделей<span className="catalog-picks-note"> · Фильтры к ним не применяются</span>
+      </p>
+    )}
     {groups.map(group => <section key={group.title}>
       <h2>{group.title}</h2>
       <ul role="list">{group.links.map(link => <li key={link.href}>
