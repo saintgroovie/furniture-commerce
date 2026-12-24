@@ -17,6 +17,7 @@ import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { getSiteUrl } from "@/lib/api/base"
 import { getCatalogProducts, getProduct, getProductCompatibility, NOT_FOUND } from "@/lib/api/products"
+import { OliverRecommendations } from "@/components/oliver-recommendations"
 import { PdpCompatibility } from "@/components/pdp-compatibility"
 import { getMotifContext } from "@/lib/api/motif-themes"
 import {
@@ -1216,6 +1217,16 @@ export default async function ProductPage({
           {supplementalDetails && <Suspense fallback={null}><PdpSupplementalDetails key={supplementalDetails.variantId} record={supplementalDetails} /></Suspense>}
         </section>
       )}
+      {handle === "ol-05-3" && !nativeFamily && !sparseMap && !variantAxis &&
+        !motifContext?.selected_motif && !displayGroupMembers.length && (
+          <Suspense fallback={null}>
+            <OliverRecommendations
+              source={product}
+              selectedId={selectedVariantId}
+              existing={[...compatibility.accessories, ...compatibility.compatible_with]}
+            />
+          </Suspense>
+        )}
       {motifContext &&
         motifContext.selected_motif &&
         motifContext.related_products_in_motif.length > 0 && (
