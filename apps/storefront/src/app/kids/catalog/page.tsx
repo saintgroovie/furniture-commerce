@@ -95,9 +95,6 @@ export default async function KidsCatalogPage({
   const browseProducts = toCatalogBrowseClientProducts(scoped)
   const siteUrl = getSiteUrl()
   const jsonLdEntries = catalogBrowseDisplayEntries(browseProducts, filterState)
-  const kidsProductIds = scoped
-    .map((p) => String(p.id ?? ""))
-    .filter(Boolean)
 
   return (
     <div>
@@ -114,8 +111,6 @@ export default async function KidsCatalogPage({
         basePath="/kids/catalog"
         initialState={filterState}
         snapshot={catalogBrowseSnapshot(browseProducts, filterState, jsonLdEntries)}
-        poolScope="kids"
-        kidsProductIds={kidsProductIds}
         showBespokeCta
         emptyCopy={{
           emptyFilteredTitle: kidsCatalogCopy.emptyTitle,

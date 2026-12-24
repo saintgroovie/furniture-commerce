@@ -208,8 +208,6 @@ export default async function CatalogPage({
         basePath="/catalog"
         initialState={filterState}
         snapshot={catalogBrowseSnapshot(browseProducts, filterState, jsonLdEntries)}
-        poolScope="main"
-        kidsProductIds={kidsProductIds}
         promotionSlot={toClientPromotionSlot(promotionSlot)}
         showBespokeCta
         emptyCopy={{

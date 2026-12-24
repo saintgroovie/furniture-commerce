@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { cardThumbnailSrcFromProduct } from "./card-color-media"
 import { CATALOG_ATF_EAGER_COUNT } from "./catalog-atf"
 import { resolveCatalogCardPrice } from "./catalog-card-price"
@@ -23,21 +22,22 @@ function preview({ product, displayGroup }: DisplayEntry) {
   }
 }
 
-// One server read. Send the first complete groups and only small link models
-// for the remaining results. Never serialize the full variant/gallery pool.
+// Both views of a card use the same filtered, grouped public projection.
+// Only the displayed representatives cross the boundary, never the source pool.
 export function catalogBrowseSnapshot(
   products: Record<string, unknown>[],
   state: CatalogFilterState,
   entries: DisplayEntry[]
 ) {
   const head = entries.slice(0, CATALOG_ATF_EAGER_COUNT)
-  const tail = entries.slice(head.length).map(preview)
+  const tail = entries.slice(head.length).map(entry => ({
+    ...preview(entry),
+    upgrade: entry,
+  }))
   return {
     facets: buildAllCatalogFacets(products, state),
     head,
     tail,
-    // Independent of filters, sensitive to prices, eligibility, media and order.
-    revision: tail.length ? createHash("sha256").update(JSON.stringify(products)).digest("hex") : null,
   }
 }
 
