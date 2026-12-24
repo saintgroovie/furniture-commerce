@@ -7,13 +7,12 @@ import { usePathname } from "next/navigation"
 import { BespokeBadge } from "@/components/bespoke-badge"
 import { WoodrightWordmark } from "@/components/woodright-wordmark"
 import { bespokeMedia } from "@/components/home/bespoke-media"
-import { kidsMedia } from "@/components/home/kids-media"
 import { footer } from "@/lib/woodright-copy"
 import { useChromeVisual, useSiteSection } from "@/lib/use-site-section"
 
 const sectionImages = {
   main: "/images/footer/bedroom-cloud-daylight.webp",
-  kids: kidsMedia.heroSlides[0].src,
+  kids: "/editorial/home/craft/ants-village-nursery-modern.webp",
   bespoke: bespokeMedia.directions.furniture.src,
 } as const
 
@@ -45,8 +44,6 @@ export function SiteFooter({ year, children }: { year: number; children?: ReactN
           </div>
         </div>
       </section>
-
-      {children}
 
       <div className="wr-footer-navigation">
         <div className="wr-footer-grid">
@@ -89,9 +86,19 @@ export function SiteFooter({ year, children }: { year: number; children?: ReactN
           <div className="wr-footer-bottom">
             <span>{footer.copyright(year)}</span>
             <nav aria-label="Правовая информация">
-              <ul>{footer.legalLinks.map((link) => <li key={link.href}><Link href={link.href}>{link.label}</Link></li>)}</ul>
+              <ul>{footer.legalLinks.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} onClick={link.href === "/cookies" ? (event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    // Keep the policy-page fallback when the consent controller is absent.
+                    const request = new Event("woodright:open-cookie-settings", { bubbles: true, cancelable: true })
+                    if (!event.currentTarget.dispatchEvent(request)) event.preventDefault()
+                  } : undefined}>{link.label}</Link>
+                </li>
+              ))}</ul>
             </nav>
           </div>
+          {children}
         </div>
       </div>
     </footer>

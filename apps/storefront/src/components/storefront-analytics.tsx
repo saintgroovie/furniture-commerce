@@ -74,11 +74,22 @@ export function StorefrontAnalytics({
   const pathname = usePathname()
   const [consent, setConsent] = useState<YmConsent | null>(initialConsent)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsButton = useRef<HTMLElement | null>(null)
   const firstChoiceButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const loaded = useRef(false)
   const lastHit = useRef<string | null>(null)
+
+  useEffect(() => {
+    function openSettings(event: Event) {
+      event.preventDefault()
+      settingsButton.current = event.target instanceof HTMLElement ? event.target : null
+      if (settingsOpen) firstChoiceButton.current?.focus()
+      else setSettingsOpen(true)
+    }
+    document.addEventListener("woodright:open-cookie-settings", openSettings)
+    return () => document.removeEventListener("woodright:open-cookie-settings", openSettings)
+  }, [settingsOpen])
 
   const enable = useCallback(() => {
     if (loaded.current) return
@@ -132,19 +143,7 @@ export function StorefrontAnalytics({
   }
 
   if (consent !== null && !settingsOpen) {
-    return (
-      <p className="analytics-consent-revoke">
-        <button
-          ref={settingsButton}
-          type="button"
-          className="analytics-consent-revoke-btn"
-          aria-expanded={false}
-          onClick={() => setSettingsOpen(true)}
-        >
-          Настройки cookie
-        </button>
-      </p>
-    )
+    return null
   }
 
   return (

@@ -7,7 +7,7 @@ import { isPartnerPdf } from "@/lib/partner-file"
 import { PartnerMark, hasPartnerMark } from "@/components/partners/partner-mark"
 import { getPublicPartnerBySlug } from "@/lib/api/partners"
 import { formatRuInline } from "@/lib/format-ru-copy"
-import { partnersCopy, seo } from "@/lib/woodright-copy"
+import { bespokeLanding, partnersCopy, seo } from "@/lib/woodright-copy"
 import { pageTitle } from "@/lib/page-title"
 import "../partners-editorial.css"
 
@@ -40,13 +40,19 @@ export default async function PartnerPage({ params }: { params: Promise<Params> 
   const { slug } = await params
   const partner = await getPublicPartnerBySlug(slug)
   if (!partner) notFound()
+  const project = bespokeLanding.projects.cards.findIndex(card => card.slug === partner.slug)
 
   return (
     <EditorialShell theme="partners">
-      <article className="px-case ed-wrap">
+      <article className="px-case ed-wrap" data-project={project >= 0 ? partner.slug : undefined}>
         <div className="px-case-head">
-          <p className="px-kicker">
+          <p className={project >= 0 ? "px-kicker bsp-project-nav" : "px-kicker"}>
             <Link href="/partners">{partnersCopy.backToIndex}</Link>
+            {project >= 0 && (
+              <a className="bsp-project-back" href={`/bespoke#project-0${project + 1}`}>
+                К проектам
+              </a>
+            )}
           </p>
           {partner.logo_url ? (
             <img className="ed-partner-logo" src={partner.logo_url} alt="" />

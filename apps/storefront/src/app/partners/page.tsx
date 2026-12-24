@@ -32,6 +32,9 @@ export default async function PartnersPage() {
   return (
     <EditorialShell theme="partners">
       {heroSrc ? <link rel="preload" as="image" href={heroSrc} fetchPriority="high" /> : null}
+      <div className="ed-wrap">
+        <a className="bsp-project-back" href="/bespoke#project-all">К проектам</a>
+      </div>
       {isEmpty ? (
         <section className="ed-partners-hero ed-partners-hero--empty">
           <div className="ed-partners-hero-copy">

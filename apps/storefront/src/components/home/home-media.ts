@@ -19,15 +19,15 @@ export const homeMedia = {
    */
   heroSlides: [
     {
-      src: `${P}/greenwich/beds-shared/GR-BED-POOL_plane_greenwich_wideheader_View01_0f24-bk.jpg`,
+      src: "/editorial/home/hero/01-greenwich-3600x2400.webp",
       alt: "Спальня с кроватью и креслом Greenwich в тёплых тонах",
     },
     {
-      src: `${P}/greenwich/beds-shared/GR-BED-POOL_cloud_bedroom2_int_View01.jpg`,
+      src: "/editorial/home/hero/02-cloud-3200x2000.webp",
       alt: "Спальня Cloud с кроватью и рабочим столом Greenwich",
     },
     {
-      src: `${P}/greenwich/beds-shared/GR-BED-POOL_frame_noliver_var2_View03.jpg`,
+      src: "/editorial/home/hero/03-frame-3000x2000.webp",
       alt: "Светлая спальня с кроватью Greenwich и белым гардеробом",
     },
   ],

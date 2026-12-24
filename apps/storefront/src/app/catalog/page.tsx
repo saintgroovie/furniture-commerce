@@ -139,10 +139,10 @@ export default async function CatalogPage({
       <div data-state={displayEntries.length === 0 ? "empty" : "success"}>
         <div className="catalog-hero">
           <h1>{catalogCopy.h1}</h1>
-          <p className="info-text">
-            {formatRuInline(catalogCopy.lead)}{" "}
+          <p className="info-text catalog-hero-lead">
+            <span>{formatRuInline(catalogCopy.lead)}</span>{" "}
             <Link href="/kids/catalog" className="catalog-hero-kids-link">
-              {formatRuInline(catalogCopy.kidsLead)}{" "}
+              {formatRuInline(catalogCopy.kidsLead)}{"\u00a0"}
               <span aria-hidden="true">→</span>
             </Link>
           </p>
@@ -196,15 +196,13 @@ export default async function CatalogPage({
     <div>
       <div className="catalog-hero">
         <h1>{catalogCopy.h1}</h1>
-        <p className="info-text">
-          {formatRuInline(catalogCopy.lead)}{" "}
+        <p className="info-text catalog-hero-lead">
+          <span>{formatRuInline(catalogCopy.lead)}</span>{" "}
           <Link href="/kids/catalog" className="catalog-hero-kids-link">
-            {formatRuInline(catalogCopy.kidsLead)} <span aria-hidden="true">→</span>
+            {formatRuInline(catalogCopy.kidsLead)}{"\u00a0"}<span aria-hidden="true">→</span>
           </Link>
         </p>
       </div>
-
-      <CategoryLinks scope="main" products={scopedMain} />
 
       <CatalogItemListJsonLd siteUrl={siteUrl} entries={jsonLdEntries} />
       <CatalogBrowseClient
@@ -223,6 +221,7 @@ export default async function CatalogPage({
         emptySecondaryHref="/bespoke/request"
         emptySecondaryLabel={actions.discussProject}
       />
+      <CategoryLinks scope="main" products={scopedMain} />
       <RelatedModelLinks path="/catalog" />
     </div>
   )
