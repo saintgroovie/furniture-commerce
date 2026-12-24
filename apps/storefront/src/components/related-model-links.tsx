@@ -438,10 +438,10 @@ const groupsByPath: Record<string, ModelLinkGroup[]> = {
 export function RelatedModelLinks({ path }: { path: string }) {
   const groups = groupsByPath[path] ?? []
   if (!groups.length) return null
-  return <aside aria-label="Другие подходящие модели" className="info-text" style={{ marginTop: "2rem", marginBottom: "2rem" }}>
+  return <aside aria-label="Другие подходящие модели" className="related-model-links">
     {groups.map(group => <section key={group.title}>
       <h2>{group.title}</h2>
-      <ul className="nav-links">{group.links.map(link => <li key={link.href}>
+      <ul role="list">{group.links.map(link => <li key={link.href}>
         <Link href={link.href}>{link.label}</Link>
       </li>)}</ul>
     </section>)}
