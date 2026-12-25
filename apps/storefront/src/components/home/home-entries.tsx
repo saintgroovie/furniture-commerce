@@ -16,7 +16,7 @@ const ENTRY_MEDIA: Record<string, { src: string; alt: string }> = {
   },
   "/kids": {
     src: homeMedia.entryKids,
-    alt: "Детская кровать Oliver с оливковой росписью",
+    alt: "Кроватка Oliver под балдахином у зеркального шкафа и комода",
   },
   "/bespoke": {
     src: homeMedia.entryProject,
@@ -47,8 +47,8 @@ export function HomeEntries() {
                   <HomeImg
                     surface="LIFESTYLE_BLOCK"
                     src={media.src}
-                    alt=""
-                    aria-hidden="true"
+                    alt={card.href === "/kids" ? media.alt : ""}
+                    aria-hidden={card.href === "/kids" ? undefined : true}
                     loading="lazy"
                     decoding="async"
                     draggable={false}

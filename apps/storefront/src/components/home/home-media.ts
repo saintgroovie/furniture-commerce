@@ -34,13 +34,13 @@ export const homeMedia = {
 
   /** Light Greenwich bedroom with bed, desk and nightstand — room scene 01. */
   roomSceneGreenwich: `${P}/greenwich/beds-shared/GR-BED-POOL_frame_noliver_var2_View01.jpg`,
-  /** 1600×1000 Cloud bedroom with desk and wardrobe wall — room scene 02. */
-  roomSceneCloud: `${P}/greenwich/beds-shared/GR-BED-POOL_cloud_bedroom2_int_View04.jpg`,
+  /** 3200×2000 Cloud bedroom with desk and wardrobe wall — room scene 02. */
+  roomSceneCloud: "/editorial/home/scenes/02-cloud-view04-3200x2000.webp",
 
   /* «С чего начать» photo entries: bed / interior / kids crib / dark vitrine */
   entryCatalog: `${P}/greenwich/beds-shared/GR-BED-POOL_cloud_greenwich_cloud_natural_beige.jpg`,
   entryRooms: `${P}/greenwich/beds-shared/GR-BED-POOL_cloud_bedroom2_int_View04.jpg`,
-  entryKids: `${P}/oliver/OL-95-1_gallery_02.jpg`,
+  entryKids: "/editorial/kids/oliver-nursery.webp",
   entryProject: `${P}/greenwich/GR-26-1_noliver_View19_afqd-bq.jpg`,
 
   /* Craft section: distinct details and interiors, four collections. */

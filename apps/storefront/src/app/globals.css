@@ -9889,10 +9889,8 @@ button.pdp-size-chip:hover {
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hp-entry[data-entry="kids"] .hp-entry-media img {
-  object-fit: contain;
-  padding: 8%;
-  background: var(--hp-kids-bg);
+.hp-entries .hp-entry[data-entry="kids"] .hp-entry-media img {
+  object-position: 37% 53%;
 }
 
 .hp-entry:hover .hp-entry-media img,
@@ -10127,16 +10125,14 @@ button.pdp-size-chip:hover {
 }
 
 .hp-rooms-heading {
-  max-width: 42rem;
   margin-bottom: var(--space-lg);
 }
 
 .hp-rooms-caption {
   margin: 12px 0 0;
-  text-wrap: balance;
+  text-wrap: wrap;
   color: var(--color-fg-secondary);
   font-size: 1rem;
-  max-width: 36rem;
   line-height: 1.6;
 }
 
@@ -14444,6 +14440,39 @@ a.btn.bsp-final-btn:hover:not(:disabled),
   max-height: 28rem;
   object-fit: cover;
   object-position: 50% 40%;
+}
+
+/* Designers: continuous opening spread. Preserve the native photo files. */
+.ed--designers > .ed-split--media-first:first-child > .ed-split-media {
+  overflow: hidden;
+}
+
+.ed--designers > .ed-split--media-first:first-child > .ed-split-media > img {
+  aspect-ratio: 3 / 2;
+  transform: scale(1.008);
+  transform-origin: 50% 0;
+}
+
+.ed--designers > .ed-split--media-first:first-child + .ed-wide-media {
+  margin-top: calc(-1 * clamp(2.5rem, 6vw, 5.5rem));
+  padding-inline: 0;
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+.ed--designers > .ed-split--media-first:first-child + .ed-wide-media img {
+  aspect-ratio: 1;
+}
+
+@media (max-width: 960px) {
+  .ed--designers > .ed-split--media-first:first-child {
+    min-height: 0;
+  }
+
+  .ed--designers > .ed-split--media-first:first-child > .ed-split-copy {
+    padding-block: clamp(1.5rem, 5vw, 3rem);
+  }
 }
 
 .ed-scenarios h2 {
