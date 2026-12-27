@@ -103,7 +103,7 @@ type Props = {
   heroObjectPosition?: string
   /** PERF-08: first above-fold card hero — high fetch priority, not lazy. */
   priorityHero?: boolean
-  /** Additional first-screen cards: eager, no fetchpriority=high. */
+  /** Mark secondary candidates. Native lazy loading follows the actual viewport. */
   atfHero?: boolean
   /** Product handle for evidence-backed near-dup collapse. */
   productHandle?: string
@@ -1017,6 +1017,7 @@ function ProductCardMediaGalleryCoreInner({
      full source image. */
   useEffect(() => {
     if (
+      (layout === "card" && !cardStripProbeEnabled) ||
       !isGreenwichPaint ||
       !greenwichPaintMatrix ||
       !activeFinishKey ||
@@ -1046,6 +1047,7 @@ function ProductCardMediaGalleryCoreInner({
     }
   }, [
     layout,
+    cardStripProbeEnabled,
     isGreenwichPaint,
     greenwichPaintMatrix,
     activeFinishKey,
@@ -1903,7 +1905,7 @@ function ProductCardMediaGalleryCoreInner({
         originalPhotoSource={derivativeFallbackBySrc[displayHeroSrc]}
         alt={alt}
         className={`${isPdp ? "product-detail-img" : "card-img"}${isPdp ? " is-zoomable" : ""}`}
-        loading={isPdp || priorityHero || atfHero ? "eager" : "lazy"}
+        loading={isPdp || priorityHero ? "eager" : "lazy"}
         fetchPriority={isPdp || priorityHero ? "high" : undefined}
         data-veil-atf={(priorityHero || atfHero) && !isPdp ? "true" : undefined}
         style={

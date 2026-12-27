@@ -20,6 +20,10 @@ export default function Loading() {
   return (
     <div className="route-loading-fallback" data-state="loading" aria-busy="true" aria-live="polite">
       <p className="sr-only">{systemCopy.loading.label}</p>
+      <div className="route-fallback-recovery">
+        <p>Страница ещё загружается</p>
+        <a href="">Обновить страницу</a>
+      </div>
     </div>
   )
 }

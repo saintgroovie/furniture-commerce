@@ -1,4 +1,4 @@
-import { qualifyNativeFamilyCatalog } from "../qualified-native-family"
+import { qualifyNativeFamilyCatalog, type CatalogSelection } from "../qualified-native-family"
 import { resolveCatalogCardPrice } from "../catalog-card-price"
 import { cache, cacheSignal } from "react"
 import { isBuyerPublicProductStatus } from "../buyer-publication"
@@ -35,6 +35,24 @@ export async function getProducts(params?: {
   return res.json()
 }
 
+// Room membership starts in parallel with the list. Stop waiting for it
+// when this render loses its budget; a late answer cannot start detail reads.
+async function selectInBudget(
+  select: CatalogSelection,
+  rows: Record<string, unknown>[],
+  signal: AbortSignal
+) {
+  signal.throwIfAborted()
+  return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+    const cancel = () => reject(signal.reason)
+    signal.addEventListener("abort", cancel, { once: true })
+    Promise.resolve().then(() => {
+      signal.throwIfAborted()
+      return select(rows)
+    }).then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel))
+  })
+}
+
 /**
  * Catalog listing fetch — opt-in `/store/catalog-products` projection (PERF-02).
  * Dedicated path: Medusa core rejects unknown query keys (e.g. `view`) on `/store/products`.
@@ -43,17 +61,26 @@ export async function getProducts(params?: {
  * Do not use the stale-while-revalidate cache used by room membership.
  * Catalog pages call this once per render; related cards use exact handle reads.
  */
-export async function getCatalogProducts(options: { qualifyFamilies?: boolean } = {}) {
+export async function getCatalogProducts(options: {
+  qualifyFamilies?: true
+  selectProducts?: CatalogSelection
+} | { qualifyFamilies: false; selectProducts?: never } = {}) {
   return withCatalogReadBudget(async signal => {
     const data = await readCatalogProducts(undefined, signal)
     if (options.qualifyFamilies !== false && Array.isArray(data.products)) {
-      data.products = await qualifyNativeFamilyCatalog(data.products, async id => {
-        signal.throwIfAborted()
-        const response = await medusaFetch(`${getBaseUrl()}/store/products/${encodeURIComponent(id)}`, { signal })
-        if (!response.ok) return null
-        const body = await response.json() as { product?: Record<string, unknown> }
-        return body.product ?? null
-      }, product => resolveCatalogCardPrice(product))
+      const select = options.selectProducts
+      data.products = await qualifyNativeFamilyCatalog(
+        data.products,
+        async id => {
+          signal.throwIfAborted()
+          const response = await medusaFetch(`${getBaseUrl()}/store/products/${encodeURIComponent(id)}`, { signal })
+          if (!response.ok) return null
+          const body = await response.json() as { product?: Record<string, unknown> }
+          return body.product ?? null
+        },
+        product => resolveCatalogCardPrice(product),
+        select ? rows => selectInBudget(select, rows, signal) : undefined
+      )
     }
     signal.throwIfAborted()
     return data

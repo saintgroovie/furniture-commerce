@@ -44,18 +44,18 @@ export default async function KidsCatalogPage({
   let scoped: Array<Record<string, unknown>> = []
 
   try {
-    const [storeData, membership] = await Promise.all([
-      getCatalogProducts(),
-      fetchKidsRoomSetMembership(),
+    const membership = fetchKidsRoomSetMembership()
+    const [storeData] = await Promise.all([
+      getCatalogProducts({
+        async selectProducts(storeProducts) {
+          const { ids } = await resolveKidsProducts({ storeProducts, membership: await membership })
+          return scopeCatalogBrowsePool(storeProducts, "kids", Array.from(ids))
+        },
+      }),
+      membership,
     ])
     if (!Array.isArray(storeData.products)) throw new Error("Malformed catalog")
-    const storeProducts = storeData.products as Record<string, unknown>[]
-    const kidsData = await resolveKidsProducts({ storeProducts, membership })
-    scoped = scopeCatalogBrowsePool(
-      storeProducts,
-      "kids",
-      Array.from(kidsData.ids)
-    )
+    scoped = storeData.products
   } catch {
     return (
       <div data-state="error">

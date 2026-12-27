@@ -20,7 +20,9 @@ export function LoadingVisual({ variant }: { variant: SiteSection }) {
       <div className="loading-mark">
         <div className="loading-mark-art">
           <WoodrightWordmark className="loading-mark-base" />
-          <WoodrightWordmark className="loading-mark-sheen" />
+          <span className="loading-mark-sheen">
+            <WoodrightWordmark className="loading-mark-ink" />
+          </span>
         </div>
         {variant === "kids" ? (
           <span className="loading-pill loading-pill-kids" aria-hidden="true">

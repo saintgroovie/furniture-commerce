@@ -2843,29 +2843,31 @@ select:focus-visible {
   justify-content: center;
   padding: var(--space-xl) var(--space-lg);
   background: var(--color-bg);
-  /* Delayed fade-in so the loader never flashes on near-instant
-     navigations. Kept short: the section cross-fade (route-veil.tsx flips
-     data-section at 550ms) must start only after this has finished,
-     otherwise the "from" colour is never actually seen. */
-  opacity: 0;
-  animation: loading-appear 0.35s ease 0.15s forwards;
+  /* Interruptible from the current opacity, including a quick commit
+     during the appear delay and a second navigation during the fade. */
+  opacity: 1;
+  transition: opacity 0.35s ease 0.15s;
 }
 
-/* First document load: cover is already in the HTML. No delayed fade-in,
-   or the assembling page shows through for ~500ms. */
-.route-veil-boot {
-  opacity: 1;
-  animation: none;
-  z-index: 60;
+@starting-style {
+  .route-veil:not(.route-veil-boot) { opacity: 0; }
 }
+
+.route-veil-settling { transition-delay: 0s; }
+
+.route-veil-boot {
+  z-index: 60;
+  transition-delay: 0s;
+}
+
+/* An interrupted exit covers new media immediately, without remounting. */
+.route-veil-holding { transition: none; }
 
 .route-veil-closing {
-  pointer-events: none;
-  animation: route-veil-out 0.48s ease forwards;
-}
-
-.route-veil-boot.route-veil-closing {
-  animation: route-veil-out 0.48s ease forwards;
+  /* Keep hits on the veil until it actually leaves the DOM. */
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.48s ease;
 }
 
 /* JS never hydrated / commit never ran: inline layout timer reveals the page. */
@@ -2887,6 +2889,51 @@ select:focus-visible {
 .route-loading-fallback {
   min-height: 60vh;
 }
+
+.route-fallback-recovery { display: none; }
+body:has(.route-veil[data-veil-failsafe="1"]) .route-fallback-recovery {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 15vh;
+}
+
+/* Timeout hands control back to the reader; no full-screen hit target.
+   Keep a way to recover even if the route never replaces the fallback. */
+.route-recovery {
+  position: fixed;
+  z-index: 45;
+  inset-inline: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  max-height: 45vh;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 12px 18px;
+  color: var(--color-fg);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: 0 4px 22px rgb(0 0 0 / 10%);
+  text-align: center;
+  transition: opacity 0.48s ease;
+}
+.route-recovery[data-kind="page"] {
+  bottom: 36vh;
+  max-height: 36vh;
+}
+.route-recovery button {
+  min-height: 44px;
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+.route-recovery[data-closing="true"] { opacity: 0; pointer-events: none; }
 
 /* Brown ↔ kids-green ↔ bespoke-blue recolor = cross-fade of three fully
    painted variants stacked in one grid cell. Opacity is compositor-only, so
@@ -2968,16 +3015,15 @@ select:focus-visible {
   transform: translateX(calc(-1 * var(--loading-pill-shift-bespoke, 3.55rem)));
 }
 
-/* The sheen animates mask-position (paint, not compositor); contain keeps
-   that repaint clipped to the wordmark box. The pill sits outside this box,
-   so containment lives on the art wrapper, not on .loading-mark. */
+/* Move a fixed gradient window across a counter-moving copy of the ink.
+   Both surfaces use the same width and clock. The glyphs stay registered. */
 .loading-mark-art {
   position: relative;
   contain: layout paint;
 }
 
 .loading-mark-base,
-.loading-mark-sheen {
+.loading-mark-ink {
   display: block;
   width: 100%;
   height: auto;
@@ -2991,13 +3037,17 @@ select:focus-visible {
   position: absolute;
   inset: 0;
   color: var(--loading-ink);
-  -webkit-mask-image: linear-gradient(105deg, transparent 25%, #000 45%, #000 55%, transparent 75%);
-  mask-image: linear-gradient(105deg, transparent 25%, #000 45%, #000 55%, transparent 75%);
-  -webkit-mask-size: 250% 100%;
-  mask-size: 250% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  animation: loading-sheen 2.4s cubic-bezier(0.45, 0.05, 0.35, 0.95) infinite;
+  -webkit-mask-image: linear-gradient(105deg, transparent 6%, #000 40% 60%, transparent 94%);
+  mask-image: linear-gradient(105deg, transparent 6%, #000 40% 60%, transparent 94%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-mark-sheen,
+  .loading-mark-ink {
+    will-change: transform;
+    animation: loading-sheen 2.4s linear infinite;
+  }
+  .loading-mark-ink { animation-direction: reverse; }
 }
 
 /* Section pill next to the wordmark - the header lockup, enlarged with the
@@ -3087,21 +3137,6 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
-@keyframes loading-appear {
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes route-veil-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 @keyframes loading-pill-pop {
   from {
     opacity: 0;
@@ -3114,14 +3149,8 @@ select:focus-visible {
 }
 
 @keyframes loading-sheen {
-  0% {
-    -webkit-mask-position: 100% 0;
-    mask-position: 100% 0;
-  }
-  100% {
-    -webkit-mask-position: 0% 0;
-    mask-position: 0% 0;
-  }
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
 }
 
 @keyframes loading-glide {
@@ -3134,20 +3163,9 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .route-veil {
-    opacity: 1;
-    animation: none;
-  }
-
-  .route-veil-boot {
-    opacity: 1;
-    animation: none;
-  }
-
-  .route-veil-closing {
-    opacity: 0;
-  }
-
+  .route-veil,
+  .route-recovery,
+  .loading-mark,
   .loading-visual,
   .loading-pill .logo-bespoke-badge rect,
   .loading-pill .logo-bespoke-badge span {

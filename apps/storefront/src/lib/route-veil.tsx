@@ -6,195 +6,276 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react"
+import { flushSync } from "react-dom"
+import { usePathname } from "next/navigation"
 import { LoadingVisualStack } from "@/components/loading-visual"
 import { systemCopy } from "@/lib/woodright-copy"
 import { useSiteSectionTransition, type SiteSection } from "@/lib/use-site-section"
 
-/**
- * Route transition veil.
- *
- * Hard load: the cover is in the SSR HTML (`phase=loading`) so the first
- * paint is the loader, not a half-assembled page. Client navigations still
- * start from `loading.tsx`. The veil stays until:
- *   - the route has committed (fallback unmounted, nested Suspense settled),
- *   - marked first-screen images (`img[data-veil-atf]`) are decoded
- *     (bounded by VEIL_IMAGE_WAIT_CAP_MS),
- *   - and at least VEIL_MIN_VISIBLE_MS have passed since it appeared,
- * then fades out over the finished first screen.
- *
- * The section recolor (main ↔ kids ↔ bespoke) and pill pop live in the
- * loading visual; the veil only owns timing and the cover.
- */
-
-/** Minimum time the veil is up, counted from the loader mount. */
-export const VEIL_MIN_VISIBLE_MS = 500
-/** How long after commit we keep waiting for first-screen images. */
+/** After commit the first screen owns one deadline, including fonts and decode. */
 export const VEIL_IMAGE_WAIT_CAP_MS = 8000
-/** Fade-out length - must match `route-veil-out` in globals.css. */
 export const VEIL_FADE_OUT_MS = 480
-/**
- * Loader mounts in the colour of the section being left and flips to the
- * destination once its own fade-in has finished (0.15s delay + 0.35s).
- */
 const SECTION_FLIP_MS = 550
-const IMAGE_POLL_MS = 120
-/** Wait for layout / nested Suspense before treating "no imgs" as ready. */
-const LAYOUT_GRACE_MS = 800
 
-type Phase = "idle" | "loading" | "settling" | "closing"
+type Recovery = "page" | "media" | null
+type Phase = "idle" | "loading" | "settling" | "holding" | "closing"
+const RouteVeilContext = createContext<() => void>(() => {})
 
-type RouteVeilContextValue = {
-  start: () => void
-  commit: () => void
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-const RouteVeilContext = createContext<RouteVeilContextValue>({
-  start: () => {},
-  commit: () => {},
-})
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  )
+function onScreen(img: HTMLImageElement) {
+  if (img.matches(
+    '[data-slide][data-active="false"], [data-cycle][data-active="false"], .promotion-card-img:not(.is-active)'
+  )) return false
+  const r = img.getBoundingClientRect()
+  if (!r.width || !r.height || r.right <= 0 || r.left >= window.innerWidth ||
+      r.bottom <= 0 || r.top >= window.innerHeight) return false
+  // Some real heroes start at opacity:0 until their load handler runs.
+  // Conversely, hidden hover and inactive layers never own the first paint.
+  if (img.checkVisibility && !img.checkVisibility({ checkVisibilityCSS: true })) return false
+  if (img.matches('[data-veil-atf], [data-active="true"], .card-img, .product-detail-img, .is-loading')) return true
+  // A visible unmarked image can be transparent until its decode callback.
+  return !img.matches('[aria-hidden="true"]') || (img.checkVisibility?.({ checkOpacity: true }) ?? true)
 }
 
-function pageStillStreaming(root: ParentNode): boolean {
-  return Boolean(root.querySelector("[data-home-showcase-pending]"))
+function imageKey(img: HTMLImageElement) {
+  return JSON.stringify([img.currentSrc, img.getAttribute("src"), img.srcset, img.sizes])
 }
 
-/**
- * Images the reader will see first: eager ones within ~1.6 viewports,
- * lazy ones only when already inside the viewport (a covered lazy image
- * further down will not start loading, so it must not block the veil).
- * Eager images with no layout yet still count - skipping them made the
- * veil lift over an empty catalog grid.
- */
-function pendingImages(root: ParentNode): HTMLImageElement[] {
-  const vh = window.innerHeight || 800
-  const out: HTMLImageElement[] = []
-  root.querySelectorAll("img").forEach((img) => {
-    if (img.complete) return
-    const src = img.currentSrc || img.getAttribute("src")
-    if (!src) return
-    const r = img.getBoundingClientRect()
-    if (r.width === 0 && r.height === 0) {
-      if (img.loading === "lazy") return
-      out.push(img)
+// A route owns its listeners, timers and outstanding decode results. No parallel
+// polling races or decode loops; an obsolete image never releases its replacement.
+function watchScreen(change: (phase: Phase, recovery?: Recovery) => void) {
+  let stopped = false
+  let committed = false
+  let frame = 0
+  let poll = 0
+  let fade = 0
+  let painted = false
+  let closing = false
+  let expired = false
+  let recovery: Recovery = null
+  let root: HTMLElement | null = null
+  const decodes = new WeakMap<HTMLImageElement, { key: string; done: boolean }>()
+
+  // Coalesce a fallback timeout, DOM changes and image events in one frame.
+  function tick() {
+    if (!stopped && !frame) frame = window.requestAnimationFrame(inspect)
+  }
+
+  function decoded(img: HTMLImageElement) {
+    if (!img.currentSrc && !img.getAttribute("src") && !img.srcset) {
+      return !img.hasAttribute("data-veil-atf") && !img.matches('[data-slide][data-active="true"]')
+    }
+    if (img.complete && img.naturalWidth === 0 && img.naturalHeight === 0) return true
+    if (!img.complete) {
+      // The element can be reused during a same-URL reload.
+      if (decodes.get(img)?.done) decodes.delete(img)
+      return false
+    }
+    if (typeof img.decode !== "function") return true
+    const key = imageKey(img)
+    const prior = decodes.get(img)
+    if (prior?.key === key) return prior.done
+    const pending = { key, done: false }
+    decodes.set(img, pending)
+    const settle = () => {
+      if (stopped || decodes.get(img) !== pending) return
+      // Rejection on a complete image is terminal for this source only.
+      if (key === imageKey(img) && img.complete) pending.done = true
+      else decodes.delete(img)
+      tick()
+    }
+    try {
+      void img.decode().then(settle, settle)
+    } catch {
+      settle()
+    }
+    return false
+  }
+
+  function populated(main: HTMLElement) {
+    if (!main.clientHeight) return false
+    const title = main.querySelector("h1")
+    if (!(title?.getClientRects().length && title.textContent?.trim()) && !main.innerText.trim()) return false
+    const showcase = main.querySelector("[data-home-showcase-pending]")?.closest(".hp")
+    if (showcase && showcase.getBoundingClientRect().bottom < window.innerHeight) return false
+    for (const catalog of Array.from(main.querySelectorAll('[data-catalog-browse][data-state="success"]'))) {
+      if (catalog.getClientRects().length && !catalog.querySelector(".catalog-product-grid > li")) return false
+    }
+    const pending = main.querySelectorAll<HTMLElement>(
+      '[data-catalog-pool="atf"], .catalog-filter-shell[data-pending="true"]'
+    )
+    return !Array.from(pending).some(node => node.getClientRects().length > 0)
+  }
+
+  function watchShell() {
+    observer.observe(document.body, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class", "style"],
+    })
+  }
+
+  function ready() {
+    const main = document.getElementById("main-content")
+    if (!main) {
+      if (root) {
+        sizes.disconnect()
+        observer.disconnect()
+        root = null
+      }
+      watchShell()
+      return false
+    }
+    if (main !== root) {
+      observer.disconnect()
+      sizes.disconnect()
+      root = main
+      observer.observe(main, {
+        subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ["src", "srcset", "sizes", "class", "style", "hidden",
+          "data-active", "data-catalog-pool", "data-pending", "data-home-showcase-pending"],
+      })
+      sizes.observe(main)
+      painted = false
+    }
+    // Start decoding available media even while the catalog hydrates.
+    const populatedScreen = populated(main)
+    // data-veil-atf is a hint, never a whitelist. Skip inactive slideshow
+    // layers and below-fold marked tiles. Include even cached visible images.
+    let complete = true
+    for (const img of Array.from(main.querySelectorAll("img"))) {
+      if (onScreen(img) && !decoded(img)) complete = false
+    }
+    return populatedScreen && complete && document.fonts?.status !== "loading"
+  }
+
+  function finish() {
+    if (stopped) return
+    stop()
+    change("idle")
+  }
+
+  function close() {
+    if (closing) return
+    closing = true
+    change("closing", recovery)
+    if (prefersReducedMotion()) return finish()
+    fade = window.setTimeout(() => {
+      if (hasFallback() || !ready() || !painted) {
+        wait()
+        tick()
+        return
+      }
+      finish()
+    }, VEIL_FADE_OUT_MS)
+  }
+
+  function wait() {
+    painted = false
+    if (closing) {
+      window.clearTimeout(fade)
+      closing = false
+      // An interrupted exit must cover the replacement in this paint.
+      // Only async watcher callbacks can interrupt a fade. Keep the same
+      // visual mounted so the sheen continues on its original timeline.
+      if (!expired) flushSync(() => change("holding"))
+    }
+    if (expired) {
+      // The same bound releases the page, but timeout is never success.
+      // Keep a non-modal recovery control until late DOM/media actually settle.
+      const main = document.getElementById("main-content")
+      recovery = main && !hasFallback() && populated(main) ? "media" : "page"
+      change("settling", recovery)
       return
     }
-    const limit = img.loading === "lazy" ? vh : vh * 1.6
-    if (r.top > limit || r.bottom < -vh * 0.5) return
-    out.push(img)
-  })
-  return out
-}
-
-function firstScreenImages(root: ParentNode): HTMLImageElement[] {
-  const marked = Array.from(
-    root.querySelectorAll<HTMLImageElement>("img[data-veil-atf]")
-  )
-  return marked.length > 0 ? marked : pendingImages(root)
-}
-
-/** Consecutive empty polls (~480ms) before we trust that no image is coming. */
-const IMAGE_CLEAR_POLLS = 4
-
-/**
- * Resolves when nested Suspense is gone and IMAGE_CLEAR_POLLS consecutive
- * polls find no pending first-screen image (download + decode), or at the
- * deadline. Failed images (complete, natural size 0) are treated as settled.
- */
-function waitForImages(root: ParentNode, deadline: number): Promise<void> {
-  return new Promise((resolve) => {
-    const decodedSrcs = new Set<string>()
-    let clearPolls = 0
-    let seenAtf = false
-    const started = Date.now()
-    const currentSrc = (img: HTMLImageElement) =>
-      img.currentSrc || img.getAttribute("src") || ""
-    const tick = () => {
-      if (Date.now() >= deadline) return resolve()
-      if (pageStillStreaming(root)) {
-        clearPolls = 0
-        window.setTimeout(tick, IMAGE_POLL_MS)
-        return
-      }
-      if (root.querySelector("img[data-veil-atf]")) seenAtf = true
-      const candidates = firstScreenImages(root)
-      const pending: HTMLImageElement[] = []
-      for (const img of candidates) {
-        const src = currentSrc(img)
-        if (!src) {
-          pending.push(img)
-          continue
-        }
-        if (decodedSrcs.has(src)) continue
-        if (img.complete && img.naturalWidth === 0 && img.naturalHeight === 0) {
-          decodedSrcs.add(src)
-          continue
-        }
-        pending.push(img)
-      }
-      if (pending.length === 0) {
-        const canTrustEmpty = seenAtf || Date.now() - started >= LAYOUT_GRACE_MS
-        if (canTrustEmpty) {
-          clearPolls += 1
-          if (clearPolls >= IMAGE_CLEAR_POLLS) return resolve()
-        }
-        window.setTimeout(tick, IMAGE_POLL_MS)
-        return
-      }
-      clearPolls = 0
-      const cap = Math.max(0, Math.min(IMAGE_POLL_MS, deadline - Date.now()))
-      const decodeWait = Promise.all(
-        pending.slice(0, 12).map((img) => {
-          const src = currentSrc(img)
-          if (typeof img.decode !== "function") {
-            if (img.complete && src) decodedSrcs.add(src)
-            return Promise.resolve()
-          }
-          return img.decode().then(
-            () => {
-              if (src && currentSrc(img) === src) decodedSrcs.add(src)
-            },
-            () => {
-              if (
-                src &&
-                currentSrc(img) === src &&
-                img.complete &&
-                img.naturalWidth === 0
-              ) {
-                decodedSrcs.add(src)
-              }
-            }
-          )
-        })
-      ).then(() => undefined)
-      void Promise.race([
-        decodeWait,
-        new Promise<void>((r) => window.setTimeout(r, cap)),
-      ]).then(() => {
-        if (Date.now() >= deadline) return resolve()
-        window.setTimeout(tick, IMAGE_POLL_MS)
-      })
+    // Keep polling while the fallback exists, even if it never hydrates.
+    if (!root || hasFallback()) {
+      window.clearTimeout(poll)
+      poll = window.setTimeout(tick, 50)
     }
+  }
+
+  function hasFallback() {
+    const fallback = document.querySelector(".route-loading-fallback")
+    return !!fallback && (fallback.getClientRects().length > 0 ||
+      Array.from(document.querySelectorAll(".route-loading-fallback")).some(n => n.getClientRects().length > 0))
+  }
+
+  function inspect() {
+    frame = 0
+    window.clearTimeout(poll)
+    if (stopped) return
+    if (hasFallback()) {
+      // A streamed fallback may unmount without ever hydrating.
+      if (!root) watchShell()
+      return wait()
+    }
+    if (!committed && !expired) {
+      committed = true
+      window.clearTimeout(deadline)
+      deadline = window.setTimeout(expire, VEIL_IMAGE_WAIT_CAP_MS)
+      change("settling")
+    }
+    if (!ready()) return wait()
+    if (painted) return close()
+    painted = true
+    tick()
+  }
+
+  function expire() {
+    if (stopped) return
+    expired = true
+    window.clearTimeout(poll)
+    if (closing) return
+    if (!root) watchShell()
+    wait()
+    tick()
+  }
+
+  // Element load does not reach window, even during capture. Listen before
+  // the first frame so a quiet, unmutated image can wake the current route.
+  function onImage(event: Event) {
+    if (event.target instanceof HTMLImageElement) tick()
+  }
+
+  function stop() {
+    stopped = true
+    observer.disconnect()
+    sizes.disconnect()
+    window.cancelAnimationFrame(frame)
+    window.clearTimeout(poll)
+    window.clearTimeout(fade)
+    window.clearTimeout(deadline)
+    for (const event of events) window.removeEventListener(event, tick, true)
+    document.removeEventListener("load", onImage, true)
+    document.removeEventListener("error", onImage, true)
+    document.fonts?.removeEventListener("loadingdone", tick)
+    document.fonts?.removeEventListener("loadingerror", tick)
+  }
+
+  const observer = new MutationObserver(records => {
+    // A source can change after this frame's rAF. Check the committed DOM
+    // before paint only during exit. Unrelated mutations leave it running.
+    if (closing && !stopped && !expired && (hasFallback() || !ready())) wait()
+    if (!closing && records.some(r => r.type !== "attributes" ||
+        r.target instanceof HTMLImageElement || r.attributeName === "hidden")) painted = false
     tick()
   })
-}
-
-function waitForFonts(deadline: number): Promise<void> {
-  if (typeof document === "undefined" || !("fonts" in document)) return Promise.resolve()
-  return Promise.race([
-    document.fonts.ready.then(() => undefined),
-    new Promise<void>((r) => window.setTimeout(r, Math.max(0, deadline - Date.now()))),
-  ])
+  const sizes = new ResizeObserver(tick)
+  const events = ["resize", "scroll", "transitionend", "animationend", "pageshow"]
+  for (const event of events) window.addEventListener(event, tick, true)
+  document.addEventListener("load", onImage, true)
+  document.addEventListener("error", onImage, true)
+  document.fonts?.addEventListener("loadingdone", tick)
+  document.fonts?.addEventListener("loadingerror", tick)
+  let deadline = window.setTimeout(expire, VEIL_IMAGE_WAIT_CAP_MS + 2000)
+  tick()
+  return stop
 }
 
 function readChromeSection(): SiteSection {
@@ -206,18 +287,14 @@ export function RouteVeilProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("loading")
   const [from, setFrom] = useState<SiteSection>("main")
   const [bootCover, setBootCover] = useState(true)
-  const phaseRef = useRef<Phase>("loading")
-  const startedAt = useRef(0)
-  const run = useRef(0)
+  const [recovery, setRecovery] = useState<Recovery>(null)
+  const pathname = usePathname()
+  const cancel = useRef<(() => void) | null>(null)
   /* Section the chrome shows at the moment of the click - by the time the
      fallback mounts, usePathname() and the header have already flipped to
      the destination, so "from" must be captured here. Null = no click or
      popstate since the last run (hard load, router.push): read the header. */
   const clickedFrom = useRef<SiteSection | null>(null)
-
-  useLayoutEffect(() => {
-    if (startedAt.current === 0) startedAt.current = Date.now()
-  }, [])
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -238,99 +315,58 @@ export function RouteVeilProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const start = useCallback(() => {
-    run.current += 1
-    if (startedAt.current === 0 || phaseRef.current !== "loading") {
-      startedAt.current = Date.now()
-    }
-    phaseRef.current = "loading"
+    cancel.current?.()
+    setRecovery(null)
     setPhase("loading")
-    setFrom(clickedFrom.current ?? readChromeSection())
+    if (clickedFrom.current) setFrom(clickedFrom.current)
+    else if (!cancel.current) setFrom(readChromeSection())
     clickedFrom.current = null
+    cancel.current = watchScreen((next, notice = null) => {
+      setRecovery(notice)
+      setPhase(next)
+      if (notice || next === "idle") setBootCover(false)
+      if (next === "idle") cancel.current = null
+    })
+    // The inline recovery timer covers missing hydration only. From here
+    // the cancellable screen watcher owns the timeout, including on Back.
+    document.querySelector(".route-veil-boot")?.setAttribute("data-veil-managed", "1")
   }, [])
 
-  const commit = useCallback(() => {
-    if (phaseRef.current !== "loading") return
-    const myRun = run.current
-    phaseRef.current = "settling"
-    setPhase("settling")
-    const now = Date.now()
-    const deadline = now + VEIL_IMAGE_WAIT_CAP_MS
-    const minEnd = startedAt.current + VEIL_MIN_VISIBLE_MS
-    const root = document.getElementById("main-content") ?? document.body
-    /* Let the committed page paint one frame before we look for its images. */
-    const frame = new Promise<void>((r) => window.requestAnimationFrame(() => r()))
-    frame
-      .then(() => Promise.all([waitForImages(root, deadline), waitForFonts(deadline)]))
-      .then(
-        () =>
-          new Promise<void>((r) => window.setTimeout(r, Math.max(0, minEnd - Date.now())))
-      )
-      .then(() => {
-        if (run.current !== myRun) return
-        phaseRef.current = "closing"
-        setPhase("closing")
-        window.setTimeout(() => {
-          if (run.current !== myRun) return
-          phaseRef.current = "idle"
-          setPhase("idle")
-          setBootCover(false)
-        }, prefersReducedMotion() ? 0 : VEIL_FADE_OUT_MS)
-      })
-  }, [])
-
-  /* First visit: loading.tsx may never mount (page already in the tree) or
-     it may own commit via unmount. Keep polling while the fallback exists;
-     if it is replaced before hydrating, we still settle instead of sticking. */
-  useEffect(() => {
-    let cancelled = false
-    let frames = 0
-    const tick = () => {
-      if (cancelled) return
-      if (document.querySelector(".route-loading-fallback")) {
-        window.setTimeout(tick, 50)
-        return
-      }
-      frames += 1
-      if (frames < 3) {
-        window.requestAnimationFrame(tick)
-        return
-      }
-      commit()
-    }
-    window.requestAnimationFrame(tick)
-    const bootRun = run.current
-    const stuck = window.setTimeout(() => {
-      if (cancelled) return
-      if (run.current !== bootRun) return
-      if (phaseRef.current !== "loading") return
-      commit()
-    }, VEIL_IMAGE_WAIT_CAP_MS + 2000)
-    return () => {
-      cancelled = true
-      window.clearTimeout(stuck)
-    }
-  }, [commit])
-
-  const value = useMemo(() => ({ start, commit }), [start, commit])
+  // A cached destination may replace a settling route without a fallback.
+  useLayoutEffect(() => {
+    start()
+    return () => cancel.current?.()
+  }, [pathname, start])
 
   return (
-    <RouteVeilContext.Provider value={value}>
+    <RouteVeilContext.Provider value={start}>
       {children}
-      <RouteVeil phase={phase} from={from} bootCover={bootCover} />
+      {recovery ? (
+        <aside className="route-recovery" data-kind={recovery} data-closing={phase === "closing"}>
+          <span role="status">
+            {recovery === "page" ? "Страница ещё загружается" : "Загружаем фотографии и оформление"}
+          </span>
+          <button type="button" onClick={() => window.location.reload()}>Обновить страницу</button>
+          {recovery === "media" && (
+            <button type="button" onClick={() => {
+              cancel.current?.()
+              cancel.current = null
+              setRecovery(null)
+              setPhase("idle")
+              setBootCover(false)
+            }}>Скрыть</button>
+          )}
+        </aside>
+      ) : (
+        <RouteVeil phase={phase} from={from} bootCover={bootCover} />
+      )}
     </RouteVeilContext.Provider>
   )
 }
 
-/**
- * Route `loading.tsx` hook: the fallback mounting means the navigation is
- * slow enough to show the loader; its unmount means the route committed.
- */
 export function useRouteVeilLoading(): void {
-  const { start, commit } = useContext(RouteVeilContext)
-  useEffect(() => {
-    start()
-    return () => commit()
-  }, [start, commit])
+  const start = useContext(RouteVeilContext)
+  useLayoutEffect(start, [start])
 }
 
 function RouteVeil({
