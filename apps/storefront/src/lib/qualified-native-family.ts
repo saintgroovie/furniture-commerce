@@ -206,17 +206,27 @@ export function nativeFamilyPriceProof(product: Product): FamilyPriceProof | nul
   return proof
 }
 
+export type CatalogSelection = (rows: Product[]) => Product[] | Promise<Product[]>
+
 /** Exact42 allowlist only, max3 concurrent full DTOs, discarded immediately
  * after price/purchase qualification. Caller owns the existing abort/read
  * budget. No shared full-product cache or eager all-catalog hydration. */
 export async function qualifyNativeFamilyCatalog(products: Product[], readFull: (id: string) => Promise<Product | null>, resolvePrice: (product: Product) => {
   amount: number | null; requestQuoteLabel: string | null
-}): Promise<Product[]> {
-  const targets = products.flatMap((product, index) => qualifiedNativeFamily(product) ? [{ product, index }] : [])
-  if (targets.length > 42) throw new Error("Qualified family read scope exceeded")
+}, select?: CatalogSelection): Promise<Product[]> {
+  const allTargets = products.flatMap((product, index) => qualifiedNativeFamily(product) ? [{ product, index }] : [])
+  // Keep the full input guard. Only the original rows selected for this page
+  // may leave the function; never expose an unqualified omitted product.
+  if (allTargets.length > 42) throw new Error("Qualified family read scope exceeded")
+  const selected = select ? new Set(await select(products)) : null
+  const targets = selected ? allTargets.filter(({ product }) => selected.has(product)) : allTargets
   const output = [...products]
-  for (let i = 0; i < targets.length; i += 3) {
-    await Promise.all(targets.slice(i, i + 3).map(async ({ product, index }) => {
+  // Keep three lanes busy without holding the next batch behind one slow
+  // response. Only the original index determines the returned order.
+  let next = 0
+  async function worker() {
+    while (next < targets.length) {
+      const { product, index } = targets[next++]
       const identity = qualifiedNativeFamily(product)!
       let amount: number | null = null
       let eligible = false
@@ -237,9 +247,10 @@ export async function qualifyNativeFamilyCatalog(products: Product[], readFull: 
       output[index] = { ...product, qualified_family_price: {
         productId: identity.member.productId, variantId: identity.member.variantId, eligible, amount, state,
       } satisfies FamilyPriceProof }
-    }))
+    }
   }
-  return output
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker))
+  return selected ? output.filter((_, index) => selected.has(products[index])) : output
 }
 
 /** Read-only cart/checkout naming from four exact persisted native identities.
