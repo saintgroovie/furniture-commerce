@@ -70,21 +70,7 @@ function isBespokeProduct(p: Record<string, unknown>): boolean {
   return classification === BESPOKE_PRODUCT_TYPE
 }
 
-async function loadHomeShowcase(): Promise<{
-  featured: HomeProduct[]
-  kids: HomeProduct[]
-  sceneProducts: Map<string, HomeProduct>
-}> {
-  let products: Record<string, unknown>[] = []
-  try {
-    const res = await getCatalogProducts()
-    products = (res.products ?? []) as Record<string, unknown>[]
-  } catch {
-    // Backend unavailable: the page still renders every section; the
-    // product strips are simply hidden (no fake placeholders).
-    return { featured: [], kids: [], sceneProducts: new Map() }
-  }
-
+function showcasePools(products: Record<string, unknown>[]) {
   const mainScope = products.filter(
     (p) =>
       isProductInMainCatalogScope(p) &&
@@ -92,19 +78,6 @@ async function loadHomeShowcase(): Promise<{
       !isBespokeProduct(p) &&
       !KIDS_COLLECTIONS.has(productCollection(p) ?? "")
   )
-
-  const featured = pickByHandles(mainScope, FEATURED_HANDLES)
-  if (featured.length < 3) {
-    const have = new Set(featured.map((p) => p.id))
-    for (const p of mainScope) {
-      if (featured.length >= 5) break
-      const hp = toHomeProduct(p)
-      if (hp && !have.has(hp.id)) {
-        featured.push(hp)
-        have.add(hp.id)
-      }
-    }
-  }
 
   const kidsPool = products
     .filter(
@@ -120,6 +93,49 @@ async function loadHomeShowcase(): Promise<{
       const bk = productCollection(b) === "oliver-kids" ? 0 : 1
       return ak - bk
     })
+  return { mainScope, kidsPool }
+}
+
+// Keep all matching rows (including duplicate handles) in source order.
+// A missing/invalid tile may need the original backfill, so keep the full
+// pool in that case. Only the final qualified pass supplies displayed prices.
+function selectShowcase(products: Record<string, unknown>[]) {
+  const { mainScope, kidsPool } = showcasePools(products)
+  if (pickByHandles(mainScope, FEATURED_HANDLES).length < 3 ||
+      pickByHandles(kidsPool, KIDS_HANDLES).length < 3) return products
+  const handles = new Set([...FEATURED_HANDLES, ...KIDS_HANDLES, ...SCENE_PRODUCT_HANDLES])
+  return products.filter(p => typeof p.handle === "string" && handles.has(p.handle))
+}
+
+async function loadHomeShowcase(): Promise<{
+  featured: HomeProduct[]
+  kids: HomeProduct[]
+  sceneProducts: Map<string, HomeProduct>
+}> {
+  let products: Record<string, unknown>[] = []
+  try {
+    const res = await getCatalogProducts({ selectProducts: selectShowcase })
+    products = (res.products ?? []) as Record<string, unknown>[]
+  } catch {
+    // Backend unavailable: the page still renders every section; the
+    // product strips are simply hidden (no fake placeholders).
+    return { featured: [], kids: [], sceneProducts: new Map() }
+  }
+
+  const { mainScope, kidsPool } = showcasePools(products)
+  const featured = pickByHandles(mainScope, FEATURED_HANDLES)
+  if (featured.length < 3) {
+    const have = new Set(featured.map((p) => p.id))
+    for (const p of mainScope) {
+      if (featured.length >= 5) break
+      const hp = toHomeProduct(p)
+      if (hp && !have.has(hp.id)) {
+        featured.push(hp)
+        have.add(hp.id)
+      }
+    }
+  }
+
   let kids = pickByHandles(kidsPool, KIDS_HANDLES)
   if (kids.length < 3) {
     const have = new Set(kids.map((p) => p.id))

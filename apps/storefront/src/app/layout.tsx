@@ -156,13 +156,14 @@ export default async function RootLayout({
         <CspNonceProvider nonce={nonce}>
         <CatalogFreshness />
         <noscript>
-          <style>{`.route-veil{display:none!important}`}</style>
+          <style>{`.route-veil{display:none!important}.route-fallback-recovery{display:block!important}`}</style>
         </noscript>
+        {/* Recovery only if hydration never installed the route watcher. */}
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{
             __html:
-              "setTimeout(function(){var n=document.querySelector('.route-veil-boot');if(n)n.setAttribute('data-veil-failsafe','1');},15000);",
+              "setTimeout(function(){var n=document.querySelector('.route-veil-boot:not([data-veil-managed])');if(n)n.setAttribute('data-veil-failsafe','1');},15000);",
           }}
         />
         <script

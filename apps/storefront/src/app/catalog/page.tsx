@@ -76,25 +76,31 @@ export default async function CatalogPage({
   const filterState = parseCatalogFilterState(resolvedSearchParams)
   const bespokeOnly = filterState.type === BESPOKE_PRODUCT_TYPE
 
-  let allRaw: Record<string, unknown>[] = []
-  let kidsIds: Set<string>
+  let scoped: Record<string, unknown>[]
   let promotionSlot: PromotionSlotPayload | null = null
   try {
-    const [storeData, membership, slot] = await Promise.all([
-      getCatalogProducts(),
-      fetchKidsRoomSetMembership(),
-      /* Fail-open (empty payload on error) - never blocks the catalog. */
+    const membership = fetchKidsRoomSetMembership()
+    const [storeData, , slot] = await Promise.all([
+      getCatalogProducts({
+        // Select the full section, never just visible cards or representatives.
+        // All prices needed by facets, filters and groups still get their proof.
+        async selectProducts(storeProducts) {
+          const { ids } = await resolveKidsProducts({ storeProducts, membership: await membership })
+          if (!bespokeOnly) return scopeCatalogBrowsePool(storeProducts, "main", Array.from(ids))
+          return storeProducts.filter(p => {
+            if (ids.has(p.id as string)) return false
+            if (!isProductInMainCatalogScope(p) || isMedusaCanonicalSeedDemoProduct(p)) return false
+            return (p.product_classification as { product_type?: string } | undefined)
+              ?.product_type === BESPOKE_PRODUCT_TYPE
+          })
+        },
+      }),
+      membership,
       bespokeOnly ? Promise.resolve(null) : getPromotionSlot(),
     ])
     promotionSlot = slot
     if (!Array.isArray(storeData.products)) throw new Error("Malformed catalog")
-    allRaw = storeData.products as Record<string, unknown>[]
-    kidsIds = (
-      await resolveKidsProducts({
-        storeProducts: allRaw,
-        membership,
-      })
-    ).ids
+    scoped = storeData.products
   } catch {
     return (
       <div data-state="error">
@@ -114,20 +120,7 @@ export default async function CatalogPage({
     )
   }
 
-  const kidsProductIds = Array.from(kidsIds)
-  const scopedMain = scopeCatalogBrowsePool(allRaw, "main", kidsProductIds)
-
-  // Rare URL `?type=BESPOKE`: keep fail-closed SSR path (pool ≠ main browse pool).
   if (bespokeOnly) {
-    const scoped = allRaw.filter((p: Record<string, unknown>) => {
-      if (kidsIds.has(p.id as string)) return false
-      if (!isProductInMainCatalogScope(p)) return false
-      if (isMedusaCanonicalSeedDemoProduct(p)) return false
-      const classification = (
-        p.product_classification as { product_type?: string } | undefined
-      )?.product_type
-      return classification === BESPOKE_PRODUCT_TYPE
-    }) as Record<string, unknown>[]
     const filtered = applyCatalogFilters(scoped, filterState)
     const facets = buildAllCatalogFacets(scoped, filterState)
     const displayEntries = sortDisplayEntries(
@@ -187,7 +180,7 @@ export default async function CatalogPage({
     )
   }
 
-  const browseProducts = toCatalogBrowseClientProducts(scopedMain)
+  const browseProducts = toCatalogBrowseClientProducts(scoped)
   const siteUrl = getSiteUrl()
   const jsonLdEntries = catalogBrowseDisplayEntries(browseProducts, filterState)
 
@@ -217,7 +210,7 @@ export default async function CatalogPage({
         emptySecondaryHref="/bespoke/request"
         emptySecondaryLabel={actions.discussProject}
       />
-      <CategoryLinks scope="main" products={scopedMain} />
+      <CategoryLinks scope="main" products={scoped} />
       <RelatedModelLinks path="/catalog" />
     </div>
   )
