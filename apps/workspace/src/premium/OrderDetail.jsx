@@ -1,3 +1,4 @@
+import { RoelPreview } from "./RoelPreview.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CaretLeft, CaretRight, PencilSimple, Receipt } from "@phosphor-icons/react";
 import { mayReadContacts } from "../server/order-contacts.mjs";
@@ -319,9 +320,12 @@ export function OrderDetail({ item, data, go, openPanel, refresh, notify }) {
         saleSection={item.sale && {
           label: data.access?.role === "production" ? "Производство" : "Продажа",
           focusOrder: () => orderContents.current?.focus(),
-          render: (showOrder) => (
+          render: (showOrder, active) => (
+            <>
             <SalePanel key={JSON.stringify([item.id, item.sale.version, item.sale.sourceHash])}
               item={item} data={data} refresh={refresh} notify={notify} openPanel={openPanel} showOrder={showOrder} />
+            {active && <RoelPreview data={data} item={item} />}
+            </>
           ),
         }}
         kind="orders"

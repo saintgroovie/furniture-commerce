@@ -1,3 +1,4 @@
+import { RoelPreview } from "./RoelPreview.jsx";
 import React, { useRef, useState } from "react";
 import {
   Button,
@@ -652,10 +653,11 @@ function InvoiceDetail({ invoice, data, go, refresh, notify }) {
         </div>
         <FormError>{error}</FormError>
         <p className="muted small">
-          Оплаты и поступления пока не синхронизируются. Архив OS сохраняет
+          Сверка с 1С не изменяет оплаты в OS. Архив OS сохраняет
           документ и не отменяет его в 1С.
         </p>
       </Section>
+      <RoelPreview data={data} invoice={invoice} item={data.orders?.find(o => o.id === invoice.sourceId)} />
       <Section title="Позиции">
         <div className="table-scroll">
           <table>
@@ -715,7 +717,7 @@ export function Invoices({ data, id, go, refresh, notify }) {
         <PageHeading title="Счета" />
         <Notice>
           Сохранение счетов появится после установки обновления рабочей базы.
-          Автоматический обмен с 1С ожидает подключения.
+          Для сверки требуется зарегистрированный счёт по заказу.
         </Notice>
       </div>
     );
@@ -755,7 +757,7 @@ export function Invoices({ data, id, go, refresh, notify }) {
     <div className="standard-page">
       <PageHeading
         title="Счета"
-        description="Черновики команды и готовые документы из 1С. Подтверждение оплаты появится после подключения обмена."
+        description="Черновики команды и готовые документы из 1С. Для связанных счетов РОЭЛ доступна сверка в карточке."
         action={
           <Button
             disabled={!data.capabilities.invoiceDraft}
