@@ -15,6 +15,17 @@ export async function GET(request: Request) {
     const access = await upstream("/admin/woodright/desk/access", { session });
     if (access.role !== "god" || access.enabled !== true) throw new LiveError(403, "Недоступно");
     const q = new URL(request.url).searchParams;
+    const hosted = process.env.WOODRIGHT_WORKSPACE_RUNTIME === "hosted" &&
+      process.env.WOODRIGHT_WORKSPACE_ORIGIN === "https://os.woodright.ru" &&
+      !Object.keys(process.env).some(k => k.startsWith("ROEL_TEST_"));
+    const batch = q.get("batch");
+    if (batch !== null) {
+      if (!hosted || Array.from(q.keys()).length !== 1 ||
+          !/^[a-zA-Z0-9_-]{1,160}:[1-9]\d{0,9}(,[a-zA-Z0-9_-]{1,160}:[1-9]\d{0,9}){0,19}$/.test(batch))
+        throw new LiveError(400, "Запрос отклонён");
+      const list = await upstream("/admin/woodright/desk/roel?batch=" + encodeURIComponent(batch), { session });
+      return NextResponse.json(list,{headers:NO_STORE});
+    }
     const id = q.get("id") || "";
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(id) || Array.from(q.keys()).some(k =>
         !["id","version","hash","invoice","revision"].includes(k) || q.getAll(k).length !== 1))
@@ -33,7 +44,11 @@ export async function GET(request: Request) {
         ((q.has("invoice") || q.has("revision")) && (!s.invoice || s.invoice.id !== q.get("invoice")
         || String(s.invoice.version) !== q.get("revision"))))
       throw new LiveError(409, "Обновите карточку");
-    const result = await preview(s, process.env, fetch, request.signal);
+    // A hosted GET never falls through to a second 1C request, even on a mixed-version rollout.
+    const local = process.env.WOODRIGHT_WORKSPACE_RUNTIME === "local-private";
+    const base = await preview(s, local && !s.background ? process.env : {}, fetch, request.signal);
+    if (s.background && !hosted) throw new LiveError(403, "Недоступно");
+    const result = s.background ? { ...base, ...s.background, background:true } : base;
     if (request.signal.aborted || JSON.stringify(await read()) !== JSON.stringify(s))
       throw new LiveError(409, "Обновите карточку");
     return NextResponse.json(result, { headers: NO_STORE });
