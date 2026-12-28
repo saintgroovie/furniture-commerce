@@ -146,7 +146,7 @@
 
 .wr-footer-secondary img { flex: none; width: 24px; height: 24px; margin-left: 18px; }
 
-/* Kids only. Align wordmark and three headings on a shared first row. */
+/* Kids badge spacing and existing stacked navigation rhythm. */
 .wr-footer[data-section="kids"] .wr-footer-brand-link {
   display: flex;
   width: fit-content;
@@ -155,23 +155,45 @@
 }
 .wr-footer[data-section="kids"] .wr-footer-small-wordmark { min-width: 0; }
 .wr-footer[data-section="kids"] .wr-footer-brand p { margin-top: 16px; }
-@media (min-width: 1101px) {
-  .wr-footer[data-section="kids"] .wr-footer-brand { padding-block: 0; }
-  .wr-footer[data-section="kids"] .wr-footer-brand-link,
-  .wr-footer[data-section="kids"] .wr-footer-column h3 {
-    box-sizing: border-box;
-    min-height: 46px;
-    margin-block: 0;
-    padding-block: 0;
-    display: flex;
-    align-items: center;
-  }
-  .wr-footer[data-section="kids"] .wr-footer-column ul { margin-top: 16px; }
-  .wr-footer[data-section="kids"] .wr-footer-brand p { font-size: clamp(16px, 1.38vw, 20px); line-height: 1.65; padding-top: 2px; }
-  .wr-footer[data-section="kids"] .wr-footer-brand p span + span { margin-top: 4px; }
-}
 @media (max-width: 759px) {
   .wr-footer[data-section="kids"] .wr-footer-nav { gap: 32px; }
   .wr-footer[data-section="kids"] .wr-footer-grid { gap: 36px; }
   .wr-footer[data-section="kids"] .wr-footer-column a { min-height: 44px; }
+}
+
+/* Desktop navigation: four equal tracks and one shared heading/rule row.
+   Keep the existing stacked tablet/mobile composition below 1101px. */
+@media (min-width: 1101px) {
+  .wr-footer-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 clamp(28px, 5.2vw, 80px);
+  }
+  .wr-footer-nav { grid-column: 2 / -1; }
+  .wr-footer-brand { border-right: 0; padding: 0; }
+  .wr-footer .wr-footer-brand-link,
+  .wr-footer-column h3 {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    height: 46px;
+    margin: 0;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--wr-footer-rule);
+  }
+  .wr-footer .wr-footer-brand-link,
+  .wr-footer[data-section="kids"] .wr-footer-brand-link { width: 100%; }
+  .wr-footer .wr-footer-small-wordmark {
+    display: block;
+    width: 180px;
+    min-width: 0;
+    flex: 0 1 180px;
+  }
+  .wr-footer-column ul { margin-top: 17px; }
+  .wr-footer .wr-footer-brand p,
+  .wr-footer[data-section="kids"] .wr-footer-brand p {
+    margin: 17px 0 0;
+    padding-top: 2px;
+    font-size: clamp(14px, 1.38vw, 20px);
+    line-height: 1.65;
+  }
 }

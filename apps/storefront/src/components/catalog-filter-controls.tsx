@@ -779,6 +779,7 @@ export function CatalogFilterControls({
           <Link
             prefetch={false}
             href={buildCatalogHref(basePath, { ...state, type: undefined })}
+            aria-current={!activeType ? "true" : undefined}
             className={!activeType ? "filter-tab filter-tab-active" : "filter-tab"}
             scroll={false}
             onClick={(e) =>
@@ -789,6 +790,10 @@ export function CatalogFilterControls({
           </Link>
           {facets.types.map((opt) => {
             const isActive = activeType === opt.value
+            const label = PRODUCT_TYPE_FILTER_LABELS[opt.value] ?? opt.label
+            const shortLabel = "С выбором"
+            const compact =
+              hasBespokeTab && opt.value === "CONFIGURABLE" && label.startsWith(shortLabel + " ")
             const nextType =
               state.type === opt.value
                 ? undefined
@@ -798,6 +803,8 @@ export function CatalogFilterControls({
               <Link
                 prefetch={false}
                 key={opt.value}
+                aria-current={isActive ? "true" : undefined}
+                aria-label={compact ? label : undefined}
                 href={buildCatalogHref(basePath, next)}
                 className={
                   isActive ? "filter-tab filter-tab-active" : "filter-tab"
@@ -807,13 +814,17 @@ export function CatalogFilterControls({
                   onFilterLinkClick(e, next)
                 }
               >
-                {PRODUCT_TYPE_FILTER_LABELS[opt.value] ?? opt.label}
+                {compact ? (
+                  <span>
+                    {shortLabel}
+                    <span className="filter-tab-detail">{label.slice(shortLabel.length)}</span>
+                  </span>
+                ) : label}
               </Link>
             )
           })}
         </nav>
-        {/* Отдельный сценарий (переход в «По проекту»), поэтому вне
-            segmented control - тёмной pill-кнопкой рядом. */}
+        {/* «По проекту» открывает отдельную страницу. */}
         {hasBespokeTab && (
           <Link href="/bespoke" className="catalog-bespoke-cta" scroll={false}>
             {navCopy.bespoke}

@@ -5292,6 +5292,55 @@ a.product-card-member-chip:hover {
   text-underline-offset: 3px;
 }
 
+.catalog-hero:has(> .catalog-hero-lead > .catalog-hero-kids-link) {
+  /* Same border box as .catalog-filter-shell. The query sees the
+     available product width after the inset for the filter column. */
+  width: min(100%, calc(var(--max-width) - 2 * var(--space-lg)));
+  margin-inline: auto;
+  container: rooms-heading / inline-size;
+}
+
+@media (min-width: 769px) and (max-width: 1550px) {
+  .catalog-hero:has(> .catalog-hero-lead > .catalog-hero-kids-link) {
+    padding-inline-start: calc(176px + 2 * var(--space-lg));
+  }
+}
+
+.catalog-hero-lead:has(> .catalog-hero-kids-link) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-xs) var(--space-lg);
+}
+
+.catalog-hero-lead > .catalog-hero-kids-link {
+  justify-self: start;
+  max-width: 100%;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* Give each phrase a full column, or stack both when space is tight. */
+@media (min-width: 769px) and (max-width: 1180px) {
+  @container rooms-heading (min-width: 38rem) {
+    .catalog-hero-lead:has(> .catalog-hero-kids-link) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+@media (min-width: 1181px) {
+  @container rooms-heading (min-width: 56rem) {
+    .catalog-hero-lead:has(> .catalog-hero-kids-link) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .catalog-hero-kids-link {
+      grid-column: 2 / -1;
+    }
+  }
+}
+
 /* ---- Catalog Controls ---- */
 
 /* Keep selected values accessible without widening the card's label column. */
@@ -5318,41 +5367,79 @@ a.product-card-member-chip:hover {
   gap: var(--space-sm) var(--space-md);
 }
 
-/* Standalone dark pill next to the segmented tabs: «По проекту» is a separate
-   scenario (bespoke section), not another filter value, so it reads as its own
-   button while staying in the same control row. The size that actually reads
-   as "the selector" to the eye is the dark active tab inside .filter-tabs
-   (not the lighter outer track), so this copies that tab's exact box model
-   (same min-height, vertical padding, border width, font) instead of matching
-   the track — that's what makes the two dark pills genuinely equal, not just
-   the same overall row height. */
+/* Let the group scroll locally only when its intrinsic width demands it.
+   Keep the track intact so the selection indicator stays in tab coordinates. */
+.catalog-controls:has(> .catalog-bespoke-cta) {
+  --catalog-control-height: max(32px, 2rem);
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.catalog-controls:has(> .catalog-bespoke-cta) .filter-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.catalog-controls:has(> .catalog-bespoke-cta) .filter-tab {
+  min-height: calc(1.6em + 2px);
+}
+
 .catalog-bespoke-cta {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  height: var(--catalog-control-height);
-  box-sizing: border-box;
-  padding: 0 16px;
-  border: 1px solid var(--color-action);
-  border-radius: 999px;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: max(calc(var(--catalog-control-height) + 10px), 1.6em);
   font-size: 0.8rem;
   font-weight: 500;
-  background: var(--color-action);
-  color: var(--color-surface);
+  color: var(--color-action);
   white-space: nowrap;
-  text-decoration: none;
-  transition: background 0.15s, border-color 0.15s;
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.catalog-bespoke-cta::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  transform: translateX(-0.15em) rotate(45deg);
 }
 
 .catalog-bespoke-cta:hover {
-  background: var(--color-action-hover);
-  border-color: var(--color-action-hover);
-  color: var(--color-surface);
-  text-decoration: none;
+  color: var(--color-action-hover);
+  text-decoration-color: currentColor;
 }
 
 .catalog-bespoke-cta:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+@media (max-width: 520px) {
+  .catalog-controls:has(> .catalog-bespoke-cta) {
+    column-gap: 12px;
+    --catalog-control-height: max(36px, 2rem);
+  }
+
+  .catalog-controls:has(> .catalog-bespoke-cta) .filter-tab {
+    min-width: 40px;
+    justify-content: center;
+    padding-inline: clamp(4px, 7vw - 19px, 12px);
+  }
+
+  .filter-tab-detail { display: none; }
+}
+
+@media (max-width: 379px) {
+  .catalog-controls:has(> .catalog-bespoke-cta) { column-gap: 8px; }
+  .catalog-controls:has(> .catalog-bespoke-cta) .filter-tabs { gap: 2px; }
+  .catalog-bespoke-cta::after { display: none; }
 }
 
 .catalog-cta {
@@ -8028,6 +8115,58 @@ a.product-card-member-chip:hover {
   }
 }
 
+/* Mobile PDP. Share the existing 24px gutter and tighten only a direct
+   purchase → description handoff. Keep room for intervening accessories. */
+@media (max-width: 768px) {
+  .pdp-hero:has(+ .pdp-below > .pdp-description-block) .pdp-panel-col {
+    padding-bottom: 0.75rem;
+  }
+
+  .pdp-hero + .pdp-below:has(> .pdp-description-block) {
+    padding-top: 1.5rem;
+  }
+
+  .pdp-panel .pdp-purchase-stack .cta-group ~ p.info-text,
+  .pdp-panel .pdp-service-block {
+    font-size: 0.875rem;
+    line-height: calc(20 / 14);
+    overflow-wrap: anywhere;
+  }
+
+  .pdp-panel .pdp-service-block {
+    margin-top: 0;
+    gap: 0.25rem;
+  }
+
+  .pdp-service-block .pdp-service-line {
+    text-wrap: balance;
+  }
+
+  .pdp-service-block .pdp-service-link {
+    margin-top: 0;
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .pdp-service-block .pdp-service-link-arrow {
+    flex: none;
+  }
+
+  .pdp-below .pdp-description-block h2 {
+    margin-bottom: 0.75rem;
+    line-height: 1.3;
+  }
+
+  .pdp-description-block .pdp-description:not(.is-collection) {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .pdp-description-group:not(.is-collection-group) + .pdp-description-group:not(.is-collection-group) {
+    margin-top: 0.75rem;
+  }
+}
+
 /* ---- QA-only: /qa/pdp-configurator-preview (multi-group fixtures) ---- */
 
 .qa-pdp-preview-note {
@@ -10608,6 +10747,12 @@ button.pdp-size-chip:hover {
   flex-wrap: wrap;
   gap: var(--space-sm);
   margin-top: var(--space-lg);
+}
+
+@media (max-width: 759px) {
+  #main-content > .hp > .hp-project {
+    padding-bottom: var(--space-lg);
+  }
 }
 
 /* ---- Final CTA ---------------------------------------------------------- */

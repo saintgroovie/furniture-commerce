@@ -7,7 +7,6 @@ import { BespokeDirections } from "@/components/home/bespoke-directions"
 import { BespokeProjects } from "@/components/home/bespoke-projects"
 import { BespokeMaterials } from "@/components/home/bespoke-materials"
 import { BespokeProcess } from "@/components/home/bespoke-process"
-import { BespokeFinal } from "@/components/home/bespoke-final"
 import { HomeRevealObserver } from "@/components/home/home-reveal-observer"
 
 export const metadata: Metadata = {
@@ -23,15 +22,22 @@ export const metadata: Metadata = {
 
 export default function BespokePage() {
   return (
-    <div className="hp hp--bespoke bsp-hub">
-      <HomeRevealObserver />
-      <BespokeHero />
-      <BespokeBoundary />
-      <BespokeDirections />
-      <BespokeProjects />
-      <BespokeMaterials />
-      <BespokeProcess />
-      <BespokeFinal />
-    </div>
+    <>
+      <div className="hp hp--bespoke bsp-hub">
+        <HomeRevealObserver />
+        <BespokeHero />
+        <BespokeBoundary />
+        <BespokeDirections />
+        <BespokeProjects />
+        <BespokeMaterials />
+        <BespokeProcess />
+      </div>
+      {/* Preserve old links without adding a flex gap after the last section. */}
+      <div
+        id="bsp-final-title"
+        aria-hidden="true"
+        style={{ scrollMarginTop: "calc(var(--wr-header-h, 102px) + 47px)" }}
+      />
+    </>
   )
 }
