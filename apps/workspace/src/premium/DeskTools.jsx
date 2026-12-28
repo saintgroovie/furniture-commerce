@@ -508,7 +508,7 @@ export function RecordActivity({ kind, id, data, refresh, notify, saleSection })
     ...(saleSection ? [["sale", saleSection.label, saleSection.render(() => {
       setActive("");
       saleSection.focusOrder();
-    })]] : []),
+    }, active === "sale")]] : []),
     ["files", "Файлы", <Attachments {...props} />],
     ["next", reminders.length ? `Напоминания · ${reminders.length}` : "Напоминания", <Reminders {...props} />],
     ...(data.capabilities.history ? [["history", "История", <History data={data} type={type} id={id} updatedAt={data.loadedAt} />]] : []),

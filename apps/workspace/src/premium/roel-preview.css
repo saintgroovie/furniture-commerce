@@ -1,0 +1,15 @@
+.wr-roel {
+  margin-block: 14px; padding: clamp(12px,2vw,18px);
+  border: 1px solid #e3dfd4; border-radius: 14px; background: #fff;
+  color: #14233b; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45;
+}
+.wr-roel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.wr-roel small, .wr-roel dt { display: block; font-size: 12px; color: #586478; }
+.wr-roel dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); gap: 12px; background: #f6f4ef; padding: 12px; border-radius: 10px; margin: 12px 0; }
+.wr-roel dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wr-roel p { margin: 10px 0; }
+.wr-roel details { margin-block: 8px; padding-block: 8px; border-top: 1px solid #e3dfd4; }
+.wr-roel summary { cursor: pointer; font-weight: 500; }
+.wr-roel .wr-roel-alert { color: #824910; padding-left: 10px; border-left: 3px solid #b8923a; }
+.wr-roel-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-block: 6px; border-bottom: 1px solid #eeeae1; font-variant-numeric: tabular-nums; }
+.wr-roel-row + small { margin-top: 8px; }
