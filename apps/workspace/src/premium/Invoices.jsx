@@ -1,4 +1,4 @@
-import { RoelPreview } from "./RoelPreview.jsx";
+import { RoelPreview, useRoelList, RoelBadge } from "./RoelPreview.jsx";
 import React, { useRef, useState } from "react";
 import {
   Button,
@@ -711,6 +711,7 @@ function InvoiceDetail({ invoice, data, go, refresh, notify }) {
 export function Invoices({ data, id, go, refresh, notify }) {
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState("active");
+  const sync = useRoelList(data, !id && data.capabilities.documents);
   if (!data.capabilities.documents)
     return (
       <div className="standard-page">
@@ -767,6 +768,8 @@ export function Invoices({ data, id, go, refresh, notify }) {
           </Button>
         }
       />
+      {sync?.enabled && <p className="muted" role="status">РОЭЛ · оплаты и отгрузки обновляются в фоне. Суммы из 1С показаны отдельно.</p>}
+      {sync?.error && <p className="muted" role="status">Не удалось проверить состояние сверки с 1С.</p>}
       <div className="invoice-form-grid">
         <Field label="Поиск счетов">
           <input
@@ -806,6 +809,7 @@ export function Invoices({ data, id, go, refresh, notify }) {
                 </span>
                 <span>
                   <Badge>{labels[i.status]}</Badge>
+                  <RoelBadge entry={sync?.entries?.get(i.id)} />
                   <strong>{money(i.totalMinor)}</strong>
                 </span>
               </button>

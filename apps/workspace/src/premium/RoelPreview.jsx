@@ -5,6 +5,9 @@ import "./roel-preview.css";
 
 const rub = n => (n / 100).toLocaleString("ru-RU", { style: "currency", currency: "RUB" });
 const hints = {
+  unmatched: "Не подтверждена связь с документом 1С. Сверка сумм недоступна.",
+  pending: "Ожидается первая фоновая сверка текущей версии счёта.",
+  failed: "Сверка не удалась. Подтверждённых сумм пока нет. Сервер повторит попытку.",
   decision: "Сначала требуется решение директора или бухгалтера и проверка реквизитов бухгалтерией.",
   invoice: "Для сверки нужен зарегистрированный счёт по этому заказу.",
   offline: "Сверка с 1С отключена. Показаны только данные OS.",
@@ -30,7 +33,7 @@ export function RoelPreview({ data, item, invoice }) {
     p.set("revision", String(invoice.version));
   }
   const query = p.toString();
-  const key = JSON.stringify([query, item?.sale.mode, item?.version, data.access.id, data.access.actorId]);
+  const key = JSON.stringify([query, item?.sale.mode, item?.version, data.session?.id, data.access.id, data.access.actorId]);
   return <Panel key={key} query={query} />;
 }
 function Panel({ query }) {
@@ -39,18 +42,21 @@ function Panel({ query }) {
     signal, headers: { "x-woodright-view": "roel" },
   }), setView), [query]);
   const r = view?.state === "snapshot" ? view.report : null;
+  const old = r && ["failed","stale"].includes(view.freshness);
   return <section className="wr-roel" aria-label="Сверка с 1С РОЭЛ">
     <div className="wr-roel-head">
-      <div><strong>1С · РОЭЛ</strong><small>Только просмотр · сверка каждую минуту</small></div>
+      <div><strong>1С · РОЭЛ</strong><small>{view?.background ? "Фоновая сверка · только чтение" : "Только просмотр"}</small></div>
       {!view ? <span role="status">Сверяем…</span> : r && <div>
-        <strong>{labels[r.status]}</strong>
+        <strong>{old ? "Последние подтверждённые данные" : labels[r.status]}</strong>
         <small>{view.source === "roel-live" ? "Рабочая 1С" : "Тестовая копия"} · сверено {new Date(view.checkedAt).toLocaleString("ru-RU")}</small>
       </div>}
     </div>
     <div aria-live="polite" aria-busy={!view}>
       {view?.error && <p role="alert">Сверка недоступна. Обновите карточку и проверьте привязку счёта.</p>}
       {view && !view.error && <>
-        <p>{hints[view.state]}</p>
+        {old && <p role="status" className="wr-roel-alert">{view.freshness === "failed"
+            ? "Последнее обновление не удалось." : "Данные старше 30 минут."} Суммы 1С могут быть устаревшими.</p>}
+          <p>{hints[view.state]}</p>
         <dl>
           <div><dt>Продажа в OS</dt><dd>{rub(view.total)}</dd></div>
           <div><dt>Оплаты в OS</dt><dd>{rub(view.paid)}</dd></div>
@@ -62,7 +68,7 @@ function Panel({ query }) {
         </dl>
         {r && <>
           <p>Банк {rub(r.bank)} · Касса {rub(r.cash)}</p>
-          {r.mismatch && <p className="wr-roel-alert">Поступления отличаются от оплат в OS. Проверьте распределение вручную.</p>}
+          {!old && r.mismatch && <p className="wr-roel-alert">Поступления отличаются от оплат в OS. Проверьте распределение вручную.</p>}
           {r.status === "excess" && <p className="wr-roel-alert">Проверьте, какая часть поступлений относится к этому счёту.</p>}
           <strong>Проведённые реализации · {r.posted}</strong>
           {r.shipments.map((shipment,i) => <div key={i} className="wr-roel-row">
@@ -83,4 +89,35 @@ function Panel({ query }) {
       </>}
     </div>
   </section>;
+}
+
+export function useRoelList(data, visible) {
+  const [list,setList] = useState(null);
+  const allow = visible && data.mode === "live" && data.access?.role === "god" && data.access.enabled !== false;
+  const ids = allow ? (data.invoices || []).filter(i => i.status === "registered")
+    .map(i => i.id + ":" + i.version).join(",") : "";
+  const key = JSON.stringify([ids,data.session?.id,data.access?.actorId,data.access?.id]);
+  useEffect(() => {
+    if (!ids) { setList(null); return; }
+    const items = ids.split(",");
+    return watchCard(async signal => {
+      const entries = new Map();
+      for (let n=0;n<items.length;n+=20) {
+        const batch = encodeURIComponent(items.slice(n,n+20).join(","));
+        const answer = await liveFetch("/api/live/roel?batch="+batch,{ signal, headers:{"x-woodright-view":"roel"} });
+        if (!answer.enabled) return { enabled:false };
+        for (const row of answer.rows) entries.set(row.id,row);
+      }
+      return {enabled:true,entries};
+    },value=>setList(value ? {key,...value} : null));
+  },[ids,key]);
+  return allow && list?.key === key ? list : null;
+}
+const short = { unmatched:"Нужна привязка", blocked:"Проверьте заказ", pending:"Ожидает сверки",
+  failed:"Ошибка сверки", stale:"Данные устарели" };
+export function RoelBadge({entry}) {
+  if (!entry) return null;
+  return <small>1С · {entry.state === "snapshot"
+    ? "Оплата " + rub(entry.incoming) + " · Отгрузка " + rub(entry.shipped)
+    : short[entry.state] || "Нет подтверждения"}</small>;
 }
