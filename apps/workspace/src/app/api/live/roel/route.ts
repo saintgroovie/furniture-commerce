@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       throw new LiveError(409, "Обновите карточку");
     // A hosted GET never falls through to a second 1C request, even on a mixed-version rollout.
     const local = process.env.WOODRIGHT_WORKSPACE_RUNTIME === "local-private";
-    const base = await preview(s, local && !s.background ? process.env : {}, fetch, request.signal);
+    const base = await preview(s, local && !s.background ? process.env : { NODE_ENV: process.env.NODE_ENV }, fetch, request.signal);
     if (s.background && !hosted) throw new LiveError(403, "Недоступно");
     const result = s.background ? { ...base, ...s.background, background:true } : base;
     if (request.signal.aborted || JSON.stringify(await read()) !== JSON.stringify(s))
