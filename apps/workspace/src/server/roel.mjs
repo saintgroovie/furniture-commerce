@@ -54,18 +54,36 @@ function drafts(s, products) {
   });
 }
 
+// Pin the literal root. A copy remains excluded across both hosts and slash spellings.
+const freshOrigins = ["https://1cfresh.com", "https://msk1.1cfresh.com"];
+function liveRoot(base, allowMsk1) {
+  check(typeof base === "string");
+  const m = /^(https:\/\/(?:msk1\.)?1cfresh\.com)(\/a\/ea\/[1-9]\d{0,12}\/odata\/standard\.odata)\/?$/.exec(base);
+  check(m && m[0] === base && (m[1] === freshOrigins[0] || (allowMsk1 && m[1] === freshOrigins[1])));
+  return m[2];
+}
+function checkLiveRoot(env, base, allowMsk1) {
+  const path = liveRoot(base, allowMsk1);
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const excluded = env.ROEL_LIVE_EXCLUDED_COPY_SHA256;
+  check(typeof excluded === "string" && /^[a-f0-9]{64}$/.test(excluded) &&
+    digest(base) === env.ROEL_LIVE_BASE_SHA256);
+  for (const origin of freshOrigins) {
+    check(digest(origin + path) !== excluded && digest(origin + path + "/") !== excluded);
+  }
+}
+
 function source(env) {
   const live = env.WOODRIGHT_WORKSPACE_RUNTIME === "hosted";
   const prefix = live ? "ROEL_LIVE_" : "ROEL_TEST_";
   if (env[prefix + "READ"] !== "1") return null;
   const base = env[prefix + "BASE"];
+  const allowMsk1 = live && env.ROEL_LIVE_ALLOW_MSK1 === "1";
   if (live) {
     check(env.WOODRIGHT_WORKSPACE_ORIGIN === "https://os.woodright.ru" &&
       !Object.keys(env).some(k => k.startsWith("ROEL_TEST_")) &&
-      env.ROEL_LIVE_READONLY_CONFIRMED === "1" && typeof base === "string" &&
-      /^[a-f0-9]{64}$/.test(env.ROEL_LIVE_EXCLUDED_COPY_SHA256 || "") &&
-      env.ROEL_LIVE_BASE_SHA256 !== env.ROEL_LIVE_EXCLUDED_COPY_SHA256 &&
-      createHash("sha256").update(base).digest("hex") === env.ROEL_LIVE_BASE_SHA256);
+      env.ROEL_LIVE_READONLY_CONFIRMED === "1");
+    checkLiveRoot(env, base, allowMsk1);
   } else {
     const loopback = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/;
     check(env.WOODRIGHT_WORKSPACE_RUNTIME === "local-private" &&
@@ -73,7 +91,7 @@ function source(env) {
       loopback.test(env.WOODRIGHT_WORKSPACE_ORIGIN || "") &&
       loopback.test(env.MEDUSA_BACKEND_INTERNAL_URL || env.MEDUSA_BACKEND_URL || ""));
   }
-  return { live, base, copy: live ? "roel-live" : "roel-test",
+  return { live, base, allowMsk1, copy: live ? "roel-live" : "roel-test",
     registry: env[prefix + "BINDINGS"], user: env[prefix + "USER"], pass: env[prefix + "PASSWORD"] };
 }
 function binding(s, source) {
@@ -81,8 +99,9 @@ function binding(s, source) {
   check(Array.isArray(registry) && registry.length > 0 && registry.length <= 500);
   const ids = new Set(), orders = new Set(), bills = new Set();
   for (const b of registry) {
-    check(b.copy === source.copy && b.base === source.base &&
-      typeof b.base === "string" && /^https:\/\/1cfresh\.com\/a\/ea\/[1-9]\d{0,12}\/odata\/standard\.odata\/$/.test(b.base));
+    check(b.copy === source.copy && b.base === source.base && typeof b.base === "string");
+    if (source.live) liveRoot(b.base, source.allowMsk1 === true);
+    else check(/^https:\/\/1cfresh\.com\/a\/ea\/[1-9]\d{0,12}\/odata\/standard\.odata\/$/.test(b.base));
     for (const k of ["org","buyer","rub","bill"]) b[k] = guid(b[k]);
     check(b.org === registry[0].org && b.rub === registry[0].rub &&
       Array.isArray(b.operations) && b.operations.length === 2);
@@ -111,7 +130,7 @@ function reader(b, source, transport, parent) {
   let budget = 1024 * 1024;
   return async (name, select, field, ref, max = 50) => {
     check(!signal.aborted && ++calls <= 64);
-    const url = new URL(name, b.base);
+    const url = new URL(name, b.base.endsWith("/") ? b.base : b.base + "/");
     const filter = name === register
       ? "СчетНаОплату eq cast(guid'" + guid(ref) + "', '" + invoice + "') and Организация_Key eq guid'" + b.org + "' and Active eq true"
       : field + " eq guid'" + guid(ref) + "'" +
