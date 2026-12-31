@@ -109,6 +109,15 @@ for layout in writable protected; do
  # Exercise actual rollback control flow with real protected-file IO. Runtime
  # gates are stubs here; real Docker lifecycle is covered by the full fidelity.
  component_in_scope() { return 1; }
+ # This fixture restores pins only. Reject any lifecycle action and require
+ # both history checks, including on an incomplete rollback in the EXIT trap.
+ history_transition() {
+  printf '%s\n' "$*" >> "$TMP/history-calls" || return 1
+  [[ $# == 2 && "$2" == pair && ( "$1" == allow_restore || "$1" == check_return ) ]]
+ }
+ assert_history_checks() {
+  [[ "$(cat "$TMP/history-calls")" == $'allow_restore pair\ncheck_return pair' ]]
+ }
  verify_runtime_matches_pins() { return 0; };verify_rollback_exposure() { return 0; };verify_rollback_http() { return 0; }
  COMPONENT=pair;COMPONENTS_RECREATED='';METADATA_WRITTEN=0;WR_OA_RESERVATION_STATE=legacy
  PRE_BE_REF=old-backend;PRE_SF_REF=old-storefront;PRE_RELEASE_SHA=old-source;PHASE=pins_written
@@ -116,7 +125,9 @@ for layout in writable protected; do
   PINS_WRITTEN='';PROD_PIN_STAGE='';WR_COMPOSE_ENV_PUBLISHED_PATH='';PROD_ATOMIC_PUBLISH_STAGE=''
   write_required_pins_atomic >> "$TMP/log" 2>&1
   ROLLBACK_DONE=0;ROLLBACK_RC=0
+  : > "$TMP/history-calls"
   if run_rollback >> "$TMP/log" 2>&1;then rc=0;else rc=$?;fi
+  assert_history_checks
   if [[ "$INJECT" == none ]];then [[ "$rc" == 10 && "$(tail -1 "$TMP/states")" == rolled_back ]];else [[ "$rc" == 13 && "$(tail -1 "$TMP/states")" == rollback_incomplete ]];fi
   unset INJECT
   assert_restored
@@ -128,11 +139,13 @@ for layout in writable protected; do
  PINS_WRITTEN='';PROD_PIN_STAGE='';WR_COMPOSE_ENV_PUBLISHED_PATH='';PROD_ATOMIC_PUBLISH_STAGE=''
  INJECT=cleanup
  if write_required_pins_atomic >> "$TMP/log" 2>&1;then echo 'FAIL cleanup injection accepted';exit 1;fi
+ : > "$TMP/history-calls"
  set +e
  ( COMMITTED=0;ROLLBACK_DONE=0;ROLLBACK_RC=0;PHASE=pins_written;METADATA_WRITTEN=0;COMPONENTS_RECREATED='';COMPONENT=pair;WR_OA_RESERVATION_STATE=reserved;rollback_armed() { return 0; };trap prod_on_exit EXIT;exit 1 ) >> "$TMP/log" 2>&1
  rc=$?
  set -e
  [[ "$rc" == 13 && "$(tail -1 "$TMP/states")" == rollback_incomplete && ! -e "$TMP/approval-terminal" ]]
+ assert_history_checks
  [[ -f "$PROD_PIN_STAGE" ]]
  unset INJECT
  prod_cleanup_pin_stages >> "$TMP/log" 2>&1
