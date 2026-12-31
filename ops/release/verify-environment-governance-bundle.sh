@@ -90,6 +90,14 @@ REQUIRED_JSON='[
   "ops/lib/woodright-production-ownership-access.sh",
   "ops/lib/woodright-production-compose-template.py",
   "ops/lib/woodright-public-production-owner-env.py",
+  "ops/lib/woodright-log-cutover.py",
+  "ops/lib/woodright_log_history/cli.py",
+  "ops/lib/woodright_log_history/engine.py",
+  "ops/lib/woodright_log_history/history_stream.py",
+  "ops/lib/woodright_log_history/history_encoded_guard.py",
+  "ops/lib/woodright_log_history/retained_guard.py",
+  "ops/lib/woodright_log_history/retained_native.py",
+  "ops/lib/woodright_log_history/closed_successor.py",
   "ops/config/runtime-environments/public_demo.conf",
   "ops/config/runtime-environments/staging.conf",
   "ops/config/runtime-environments/production.conf",
@@ -174,6 +182,12 @@ if not files:
     raise SystemExit(2)
 
 def derived_dest(rel: str) -> str:
+    if ops_root == "/srv/woodright/ops" and (
+        rel == "ops/lib/woodright-log-cutover.py" or rel.startswith("ops/lib/woodright_log_history/")
+    ):
+        if rel not in required:
+            raise ValueError("unapproved privileged module")
+        return str(Path("/usr/local/lib/woodright-log-cutover") / rel[len("ops/lib/"):])
     if rel.startswith("ops/"):
         return str(Path(ops_root) / rel[len("ops/"):])
     if rel.startswith("scripts/release/"):
@@ -200,6 +214,11 @@ for entry in files:
         continue
     want = entry.get("sha256") or ""
     p = Path(derived)
+    if derived.startswith("/usr/local/lib/woodright-log-cutover/"):
+        if p.resolve() != p or any(x.lstat().st_uid or x.lstat().st_mode & 0o022
+                                   for x in (p, *p.parents) if x.exists()):
+            errors.append(f"unsafe privileged module {rel}")
+            continue
     if not p.exists():
         errors.append(f"missing {derived} ({rel})")
         continue

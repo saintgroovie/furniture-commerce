@@ -13,7 +13,7 @@
 #   - writing a legal-pack token (owner records OWNER_LEGAL_CONTENT_APPROVED
 #     in the environment profile; this helper never issues or clears it)
 #
-# The only accepted --environment is public_production. Pair-only.
+# The only accepted --environment is public_production.
 # Canonical lock: /srv/woodright/locks/public_production/live-cutover.lock
 # Runtime probes are loopback only: http://127.0.0.1:3300 and :9300.
 # Canonical buyer URLs in the profile (https://woodright.ru) MUST NOT be used
@@ -24,8 +24,7 @@
 #   storefront_source_sha / backend_source_sha = per-component OCI revisions.
 #   helper_install_sha = ops commit that installed THIS script.
 #
-# EXPECTED_RELEASE after success is a complete pair. There is no
-# single-component mode.
+# EXPECTED_RELEASE after success is a complete pair, including a retained peer.
 #
 # Rollback authority is the live CAS pair captured under lock BEFORE the first
 # pin write (backed-up compose .env + PRE_* refs). Caller-supplied old digests
@@ -1484,7 +1483,9 @@ packet = {
             # --force-recreate: Compose can consider a same-service container
             # "up to date" and leave the previous image running even though the
             # pin already moved. Forcing it makes "recreated" mean recreated.
-            "flags": ["up", "-d", "--no-deps", "--force-recreate"],
+            "flags": ["up", "--no-start", "--no-deps", "--no-build", "--pull", "never", "--force-recreate"],
+            "start": "single_engine_request_by_verified_id",
+            "log_history": "closed_receipt_before_each_replacement",
             "never_recreated": ["postgres", "redis"],
         },
         "rollback_refs": {
@@ -1650,12 +1651,69 @@ if [[ "$EXISTING_SKEW" -eq 1 ]]; then
   die "existing_pin_runtime_skew_requires_recovery: compose pins do not describe the live runtime (backend pin='${PIN_BE_VALUE:-<unset>}' runtime='${LIVE_BE_REF:-<unresolved>}' verdict=$SKEW_BE; storefront pin='${PIN_SF_VALUE:-<unset>}' runtime='${LIVE_SF_REF:-<unresolved>}' verdict=$SKEW_SF) - refuse public_production cutover; do NOT run recover-production-candidate-skew.sh against this stack"
 fi
 
-# Defined before the rollback helpers: the EXIT trap may need it from any phase.
+# The old single-command fake is confined to the existing isolated harness.
 compose_up() {
+  harness_enabled && wr_owner_approved_harness_is_isolated || return 1
+  [[ -n "${WOODRIGHT_FAKE_DOCKER_STATE:-}" && -n "${WOODRIGHT_FAKE_COMPOSE_BIN:-}" &&
+     -x "${WOODRIGHT_DOCKER_BIN:-}" && -x "$WOODRIGHT_FAKE_COMPOSE_BIN" &&
+     "${WOODRIGHT_COMPOSE_BIN:-$WOODRIGHT_FAKE_COMPOSE_BIN}" == "$WOODRIGHT_FAKE_COMPOSE_BIN" ]] || return 1
   local service="$1"
   shift
   prod_compose -f "${WOODRIGHT_COMPOSE_FILE}" --env-file "$COMPOSE_ENV_FILE" \
     --project-name "${WOODRIGHT_COMPOSE_PROJECT}" up -d --no-deps "$@" "$service"
+}
+
+# Gate B and the native flock must precede every invocation, including EXIT.
+# Pass the actual locked open file description as stdin across sudo.
+history_transition() {
+  local action="$1" kind="$2"
+  if harness_enabled; then
+    wr_owner_approved_harness_is_isolated || return 1
+    case "$action" in
+      forward|return) compose_up "$kind" --force-recreate ;;
+      *) return 0 ;;
+    esac
+    return
+  fi
+  [[ "$WR_STAGING_MUTATION_LOCK_PATH" == "$CANONICAL_LOCK_PATH" &&
+     "$_WR_STAGING_LOCK_OWNED" == 1 && "$REPO_ROOT" == /srv/woodright &&
+     "$WOODRIGHT_COMPOSE_PROJECT" == woodright-public-production &&
+     "$WOODRIGHT_COMPOSE_FILE" == /etc/dokploy/compose/woodright-public-production/code/docker-compose.yml &&
+     "$COMPOSE_ENV_FILE" == /etc/dokploy/compose/woodright-public-production/code/.env ]] || return 1
+  local -a runner=(/usr/bin/python3 -I -B)
+  if [[ "$EUID" != 0 ]]; then runner=(/usr/bin/sudo -n "${runner[@]}"); fi
+  # Bind the privileged entry point to the independent root decision before
+  # loading *any* bundle code. The module checks every sibling before import.
+  "${runner[@]}" -c '
+import hashlib, json, os, re, stat, sys
+from pathlib import Path
+try:
+    entry = Path("/usr/local/lib/woodright-log-cutover/woodright-log-cutover.py")
+    gate = sys.argv[3]
+    if not re.fullmatch("[a-f0-9]{64}", gate):
+        raise ValueError()
+    permit = Path("/var/lib/woodright-log-cutover") / (gate + ".json")
+    for path in (entry, permit):
+        for parent in path.parents:
+            s = parent.lstat()
+            if not stat.S_ISDIR(s.st_mode) or s.st_uid or s.st_mode & 0o022:
+                raise ValueError()
+        s = path.lstat()
+        if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_uid or s.st_mode & 0o022 or s.st_size > 1048576:
+            raise ValueError()
+    if permit.stat().st_mode & 0o077 or permit.parent.stat().st_mode & 0o077:
+        raise ValueError()
+    raw = permit.read_bytes()
+    if hashlib.sha256(entry.read_bytes()).hexdigest() != json.loads(raw)["controller_sha256"]:
+        raise ValueError()
+    os.execv("/usr/bin/python3", ["/usr/bin/python3", "-I", "-B", str(entry),
+                                  hashlib.sha256(raw).hexdigest(), *sys.argv[1:]])
+except Exception:
+    sys.exit("LOG_CUSTODY_BIND_HOLD")
+' \
+    "$action" "$kind" "$GATE_A_CHECKSUM" "$COMPONENT" "$SOURCE_SHA" "$HELPER_INSTALL_SHA" \
+    "$PRELOCK_BE_ID" "$PRELOCK_SF_ID" "$PRE_BE_REF" "$PRE_SF_REF" "$BE_REF" "$SF_REF" \
+    0>&"$WR_STAGING_MUTATION_LOCK_FD"
 }
 
 record_state() {
@@ -1864,7 +1922,7 @@ rollback_recreate_component() {
     log "HARNESS rollback recreate skipped for $kind (simulating a recreate that did not take)"
     return 1
   fi
-  compose_up "$kind" --force-recreate >&2 || up_rc=$?
+  history_transition return "$kind" >&2 || up_rc=$?
   if [[ "$up_rc" -ne 0 ]]; then
     log "ROLLBACK $kind: compose recreate on $want_ref failed rc=$up_rc"
     return 1
@@ -1974,7 +2032,11 @@ run_rollback() {
   local pin_ok=1 runtime_ok=1 verify_ok=1 release_ok=1 exposure_ok=1 http_ok=1 meta_ok=1 backend_ok=1 cleanup_ok=1
   local kind name want deadline
 
-  restore_pins || pin_ok=0
+  if history_transition allow_restore "$COMPONENT"; then
+    restore_pins || pin_ok=0
+  else
+    pin_ok=0
+  fi
 
   if [[ "$pin_ok" == "1" ]]; then
     # Backend first, then storefront - the same dependency order as forward.
@@ -1987,7 +2049,7 @@ run_rollback() {
         runtime_ok=0
         continue
       fi
-      if [[ "$(resolve_live_ref "$name" "$(image_title_for "$kind")" "$kind")" == "$want" ]]; then
+      if harness_enabled && [[ "$(resolve_live_ref "$name" "$(image_title_for "$kind")" "$kind")" == "$want" ]]; then
         log "ROLLBACK $kind: already on $want - no recreate needed"
         continue
       fi
@@ -2005,6 +2067,7 @@ run_rollback() {
     runtime_ok=0
   fi
 
+  history_transition check_return "$COMPONENT" || runtime_ok=0
   if [[ "$METADATA_WRITTEN" == "1" ]]; then
     restore_ownership_metadata || meta_ok=0
   fi
@@ -2308,6 +2371,7 @@ capture_rollback_anchors() {
 }
 capture_rollback_anchors
 resolve_pair_expected_identities
+history_transition prepare "$COMPONENT" || die "log custody authorization or recovery reserve unavailable"
 
 record_state prepared
 
@@ -2599,7 +2663,7 @@ recreate_component() {
     name="${WOODRIGHT_SF_CONTAINER_DEFAULT}"; want_digest="${SF_REF##*@}"; fault="storefront_recreate"
   fi
   prev_id="$(prod_docker inspect --format '{{.Id}}' "$name" 2>/dev/null || true)"
-  compose_up "$kind" --force-recreate >&2 || up_rc=$?
+  history_transition forward "$kind" >&2 || up_rc=$?
   if wr_fault "$fault"; then up_rc=1; fi
   if [[ "$up_rc" -ne 0 ]]; then
     log "$kind: compose up --force-recreate failed rc=$up_rc"
@@ -2708,6 +2772,8 @@ if need_sf || [[ "$COMPONENT" == "backend" ]]; then
   done
 fi
 record_state acceptance_passed
+
+history_transition check_forward "$COMPONENT" || die "log custody generation or policy mismatch"
 
 # --- scoped ownership metadata (ACTIVE only after health + gates) -----------
 write_ownership_metadata() {
@@ -2899,6 +2965,7 @@ if ! assert_untouched_peer; then
   die "backend identity moved before commit"
 fi
 log "owner_approval_gate_c_ok live_be=$LIVE_BE_DIGEST_FINAL live_sf=$LIVE_SF_DIGEST_FINAL checksum=$WR_OA_CHECKSUM"
+history_transition commit_check "$COMPONENT" || die "log custody changed before commit"
 # Runtime acceptance has passed. Final cleanup must precede the commit decision;
 # once committed, a signal must never roll back an already released approval.
 prod_cleanup_pin_stages || die "private pin cleanup incomplete before commit"

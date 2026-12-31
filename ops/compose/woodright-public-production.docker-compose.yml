@@ -52,6 +52,11 @@ services:
     image: ${WOODRIGHT_BACKEND_IMAGE}
     container_name: woodright-public-production-backend
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     labels:
       com.woodright.deployment-owner: "Dokploy"
       com.woodright.runtime-role: "${WOODRIGHT_RUNTIME_ROLE:-public_production}"
@@ -113,6 +118,11 @@ services:
     image: ${WOODRIGHT_STOREFRONT_IMAGE}
     container_name: woodright-public-production-storefront
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     labels:
       com.woodright.deployment-owner: "Dokploy"
       com.woodright.runtime-role: "${WOODRIGHT_RUNTIME_ROLE:-public_production}"
