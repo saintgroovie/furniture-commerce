@@ -252,6 +252,14 @@ FILES=(
   ops/lib/woodright-production-ownership-access.sh
   ops/lib/woodright-production-compose-template.py
   ops/lib/woodright-public-production-owner-env.py
+  ops/lib/woodright-log-cutover.py
+  ops/lib/woodright_log_history/cli.py
+  ops/lib/woodright_log_history/engine.py
+  ops/lib/woodright_log_history/history_stream.py
+  ops/lib/woodright_log_history/history_encoded_guard.py
+  ops/lib/woodright_log_history/retained_guard.py
+  ops/lib/woodright_log_history/retained_native.py
+  ops/lib/woodright_log_history/closed_successor.py
   ops/config/runtime-environments/public_demo.conf
   ops/config/runtime-environments/staging.conf
   ops/config/runtime-environments/production.conf
@@ -367,6 +375,13 @@ role_for() {
 
 dest_for() {
   local rel="$1"
+  if [[ "$OPS_ROOT" == /srv/woodright/ops ]]; then
+    case "$rel" in
+      ops/lib/woodright-log-cutover.py|ops/lib/woodright_log_history/*.py)
+        printf '%s\n' "/usr/local/lib/woodright-log-cutover/${rel#ops/lib/}"
+        return ;;
+    esac
+  fi
   case "$rel" in
     ops/*) printf '%s\n' "$OPS_ROOT/${rel#ops/}" ;;
     scripts/release/*) printf '%s\n' "$TOOLS_ROOT/$(basename "$rel")" ;;
@@ -652,6 +667,23 @@ trap 'on_install_interrupt HUP' HUP
 trap 'on_install_exit' EXIT
 
 # Backup + install
+if [[ "$OPS_ROOT" == /srv/woodright/ops ]]; then
+  # Never execute privileged imports from a tree writable by the deploy user.
+  /usr/bin/python3 -I -B - <<'PY' || die "unsafe log controller destination"
+import os, stat
+from pathlib import Path
+if os.geteuid() != 0:
+    raise SystemExit(1)
+path = Path("/")
+for name in ("usr", "local", "lib", "woodright-log-cutover", "woodright_log_history"):
+    path /= name
+    if name.startswith("woodright"):
+        path.mkdir(mode=0o755, exist_ok=True)
+    st = path.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid or st.st_mode & 0o022:
+        raise SystemExit(1)
+PY
+fi
 write_install_in_progress
 MUTATION_STARTED=1
 for rel in "${FILES[@]}"; do
@@ -733,6 +765,10 @@ tools_root = os.environ["TOOLS_ROOT"]
 docs_root = os.environ["DOCS_ROOT"]
 
 def dest_for(rel: str) -> str:
+    if ops_root == "/srv/woodright/ops" and (
+        rel == "ops/lib/woodright-log-cutover.py" or rel.startswith("ops/lib/woodright_log_history/")
+    ):
+        return str(Path("/usr/local/lib/woodright-log-cutover") / rel[len("ops/lib/"):])
     if rel.startswith("ops/"):
         return str(Path(ops_root) / rel[len("ops/"):])
     if rel.startswith("scripts/release/"):
